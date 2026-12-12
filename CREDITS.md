@@ -8,7 +8,7 @@ Every third-party file that ships in `public/` is listed here. We ship only the 
 | `public/assets/fx/smoke_03, spark_05, star_06, flare_01, circle_05.png` (downscaled to 128 px) | [Particle Pack](https://kenney.nl/assets/particle-pack) | Kenney | CC0 1.0 |
 | `public/assets/fx/explosion00–08.png` (5 frames, downscaled to 160 px) | [Smoke Particles](https://kenney.nl/assets/smoke-particles) | Kenney | CC0 1.0 |
 | `public/assets/sprites/ufoGreen.png` (drones) | [Space Shooter Remastered](https://kenney.nl/assets/space-shooter-remastered) | Kenney | CC0 1.0 |
-| `public/assets/ui/gear, audioOn, audioOff, pause.png` | [Game Icons](https://kenney.nl/assets/game-icons) | Kenney | CC0 1.0 |
+| `public/assets/ui/gear, pause.png` | [Game Icons](https://kenney.nl/assets/game-icons) | Kenney | CC0 1.0 |
 | `public/assets/ui/panel.png` (`panel_glass_screws`), `panel_notch.png` (`panel_glass_notches`), `button.png` (`button_rectangle_depth`, brightened so it tints cleanly) | [UI Pack: Sci-fi 2.0](https://kenney.nl/assets/ui-pack-sci-fi) | Kenney | CC0 1.0 |
 | `public/assets/music/music-surface.m4a` ("Funk Game Loop") and `music-dig.m4a` ("Mining by Moonlight"), re-encoded to 96 kbps AAC | [incompetech.com](https://incompetech.com) | Kevin MacLeod | [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), credited in game |
 | `public/assets/fonts/LilitaOne-Regular.ttf` (unmodified) and `OFL.txt` | [Google Fonts](https://github.com/google/fonts/tree/main/ofl/lilitaone) | Juan Montoreano | SIL OFL 1.1 (Reserved Font Name "Lilita") |

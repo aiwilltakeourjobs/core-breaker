@@ -17,7 +17,7 @@ const VOXEL = [
 const FX = ['smoke_03', 'spark_05', 'star_06', 'flare_01', 'circle_05'];
 const EXPLOSION = ['explosion00', 'explosion02', 'explosion04', 'explosion06', 'explosion08'];
 // Kenney Game Icons (CC0)
-const UI = ['gear', 'audioOn', 'audioOff', 'pause'];
+const UI = ['gear', 'pause'];
 // Kenney Impact Sounds, Interface Sounds, Digital Audio, Sci-fi Sounds (CC0). name -> files
 const n5 = (base) => ['000', '001', '002', '003', '004'].map((i) => `${base}_${i}`);
 const n3 = (base) => ['000', '001', '002'].map((i) => `${base}_${i}`);

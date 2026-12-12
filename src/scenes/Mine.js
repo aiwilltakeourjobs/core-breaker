@@ -1,9 +1,8 @@
 import Phaser from 'phaser';
 import cg from '@cg';
-import { TILE, COLS, SHAFT_X, SURFACE_Y, C, tapSize } from '../config.js';
+import { TILE, COLS, SHAFT_X, SURFACE_Y, C, tapSize, view } from '../config.js';
 
 const WORLD_W = SHAFT_X * 2 + COLS * TILE; // 1280: the world is as wide as the desktop screen
-const HUD_COL = 224; // landscape: the HUD column on each side of the play area
 const SIDE_TILES = 8; // wall tiles drawn beside the shaft (enough for a 2.4:1 screen)
 import { CFG, ZONES, RARE_MULT, CORE_DEPTH, MILESTONES, fx, zoneAt, zoneIndex, isSealRow, blockHp, oreValue } from '../data/balance.js';
 import { depthGauge, nextMilestone } from '../gauge.js';
@@ -87,6 +86,7 @@ export class MineScene extends Phaser.Scene {
     this.zoneShown = -1;
     this.tutStep = this.S.tutorial.step;
 
+    this.setupCameras();
     this.buildBackground();
     this.tileLayer = this.add.layer().setDepth(10);
     this.gemLayer = this.add.layer().setDepth(30);
@@ -159,27 +159,85 @@ export class MineScene extends Phaser.Scene {
   get portrait() {
     return this.H > this.W;
   }
+  // Two cameras: the world camera (main) zooms, the HUD camera (on top) never does.
+  // Every new object goes to the world; hudify() moves an object to the HUD camera.
+  setupCameras() {
+    this.hudCam = this.cameras.add(0, 0, this.W, this.H);
+    this.events.on(Phaser.Scenes.Events.ADDED_TO_SCENE, (go) => !go._hud && this.hudCam.ignore(go));
+    this.events.once('shutdown', () => this.events.off(Phaser.Scenes.Events.ADDED_TO_SCENE));
+    this.layoutCamera();
+  }
+
+  /** Draw `o` (and its children) in the HUD camera only, fixed to the screen. */
+  hudify(o) {
+    const main = this.cameras.main.id;
+    const hud = this.hudCam.id;
+    const walk = (x) => {
+      x._hud = true;
+      x.cameraFilter = (x.cameraFilter & ~hud) | main;
+      x.setScrollFactor?.(0);
+      x.list?.forEach(walk);
+    };
+    walk(o);
+    return o;
+  }
+
+  // Landscape: a HUD column each side, and the world zoomed to use the space between them
+  // (desktop: tiles up to 1.4x, so no dead rock; short phone screens: zoomed out to show
+  // ~10 rows of ground). Portrait: no columns, zoom 1.
+  layoutCamera() {
+    const field = COLS * TILE;
+    if (this.portrait) {
+      this.hudCol = 0;
+      this.zoom = 1;
+    } else if (this.H < 640) {
+      this.hudCol = 180;
+      this.zoom = Phaser.Math.Clamp(this.H / (TILE * 10), 0.72, 1);
+    } else {
+      this.hudCol = 196;
+      this.zoom = Phaser.Math.Clamp((this.W - 2 * this.hudCol - 16) / field, 1, 1.4);
+    }
+    this.cameras.main.setZoom(this.zoom);
+    this.hudCam.setSize(this.W, this.H);
+  }
+
+  // scroll so that world point (wx, wy) shows at screen point (sx, sy) at the current zoom
+  scrollForX(wx, sx) {
+    return wx - this.W / 2 - (sx - this.W / 2) / this.zoom;
+  }
+  scrollForY(wy, sy) {
+    return wy - this.H / 2 - (sy - this.H / 2) / this.zoom;
+  }
+
   camTarget() {
     // Keep the pod (and the rig above it at the start) clear of the HUD: in portrait it sits
-    // a third of the way down the space between the top bar and the thumb buttons.
-    const y = this.portrait ? this.hudTop + 0.3 * (this.H - this.hudTop - 140) : this.H * 0.32;
-    return Math.max(-360, this.pod.y - y);
+    // a third of the way down the space between the top bar and the thumb buttons; on short
+    // landscape screens it rides higher so more ground shows below it.
+    const y = this.portrait ? this.hudTop + 0.3 * (this.H - this.hudTop - 140) : this.H * (this.H < 640 ? 0.27 : 0.32);
+    return Math.max(this.scrollForY(-360, 0), this.scrollForY(this.pod.y, y));
   }
   camTargetX() {
     // The play area is the screen minus the landscape HUD columns. If the 13-column field
     // fits, it is centred in it; if not (phones, tablets), the camera follows the pod
     // sideways and stops where the field's edge meets the HUD.
-    const winL = this.portrait ? 0 : HUD_COL;
+    const winL = this.hudCol;
     const winR = this.W - winL;
     const pad = this.portrait ? 24 : 0;
-    const lo = SHAFT_X - pad - winL;
-    const hi = SHAFT_X + COLS * TILE + pad - winR;
+    const lo = this.scrollForX(SHAFT_X - pad, winL);
+    const hi = this.scrollForX(SHAFT_X + COLS * TILE + pad, winR);
     if (lo >= hi) return (lo + hi) / 2;
-    return Phaser.Math.Clamp(this.pod.x - (winL + winR) / 2, lo, hi);
+    return Phaser.Math.Clamp(this.scrollForX(this.pod.x, (winL + winR) / 2), lo, hi);
+  }
+  /** World y range on screen (top, bottom). */
+  viewY() {
+    const cam = this.cameras.main;
+    const half = this.H / 2 / this.zoom;
+    return [cam.scrollY + this.H / 2 - half, cam.scrollY + this.H / 2 + half];
   }
 
   relayout() {
     for (const o of this.hudObjs) o.destroy();
+    this.layoutCamera();
     this.buildHud();
     this.vignette.setPosition(this.W / 2, this.H / 2).setDisplaySize(this.W, this.H);
     this.colorDepth = -1;
@@ -207,9 +265,9 @@ export class MineScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ world generation
   ensureRows() {
-    const cam = this.cameras.main;
-    const top = Math.floor((cam.scrollY - SURFACE_Y) / TILE) - 3;
-    const bottom = Math.ceil((cam.scrollY + this.H - SURFACE_Y) / TILE) + 3;
+    const [vTop, vBot] = this.viewY();
+    const top = Math.floor((vTop - SURFACE_Y) / TILE) - 3;
+    const bottom = Math.ceil((vBot - SURFACE_Y) / TILE) + 3;
     for (let r = Math.max(this.startRow, top); r <= bottom; r++) if (!this.rows.has(r)) this.genRow(r);
     for (const [r, row] of this.rows) {
       if (r < top - 6 || r > bottom + 30) {
@@ -218,7 +276,7 @@ export class MineScene extends Phaser.Scene {
       }
     }
     // side walls (decor) follow the camera in whole tiles
-    const wallTop = Math.floor(cam.scrollY / TILE) * TILE;
+    const wallTop = Math.floor(vTop / TILE) * TILE;
     this.wallsL.y = wallTop;
     this.wallsR.y = wallTop;
     for (const im of this.wallImgs) im.setVisible(wallTop + im.y >= SURFACE_Y + TILE);
@@ -264,6 +322,12 @@ export class MineScene extends Phaser.Scene {
         if ((d === 4 && c === START_COL + 1) || (d === 8 && c === START_COL - 1)) kind = 'ore';
         if (d === 9 && c === START_COL) kind = 'fuel';
       }
+      // Geodes: a burst of gems. One each in rows 16 and 19 (near the middle, so a first
+      // dive meets one), then about 1 in 400 blocks deeper. A hash, not R(), picks them, so
+      // the rest of the layout stays the same.
+      const hsh = Math.imul((this.seed ^ Math.imul(r + 11, 2654435761) ^ Math.imul(c + 3, 40503)) >>> 0, 2246822519) >>> 0;
+      const gcol = START_COL - 2 + (Math.imul(this.seed ^ (r * 7919), 2654435761) >>> 0) % 5;
+      if (!seal && kind !== 'core' && ((d === 16 || d === 19) ? c === gcol : d > 20 && hsh % 400 === 0)) kind = 'geode';
       row[c] = this.makeCell(kind, c, r, d, z, R); // always made, so the seed's random sequence stays the same
       if (this.broken.has(r * COLS + c)) {
         this.destroyCell(row[c]);
@@ -298,6 +362,10 @@ export class MineScene extends Phaser.Scene {
     } else if (kind === 'fuel') {
       key = 'glass';
       hpMult = 1;
+    } else if (kind === 'geode') {
+      key = 'greystone_ruby';
+      tint = 0xffd6f2;
+      hpMult = 2.5;
     } else {
       def = z.blocks[kind];
       key = def.key;
@@ -328,6 +396,11 @@ export class MineScene extends Phaser.Scene {
       cell.over.setTint(kind === 'rare' || kind === 'ore' ? def.gemTint : tint);
       this.tileLayer.add(cell.over);
       if (kind !== 'ore' || R() < 0.5) this.tweens.add({ targets: cell.over, alpha: a * 0.4, duration: 700 + R() * 600, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    }
+    if (kind === 'geode') {
+      cell.over = this.add.image(x, y, 'glow').setDisplaySize(TILE * 1.7, TILE * 1.7).setBlendMode('ADD').setTint(0xff5fd0).setAlpha(0.55);
+      this.tileLayer.add(cell.over);
+      this.tweens.add({ targets: cell.over, scale: cell.over.scale * 1.15, alpha: 0.3, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     }
     if (kind === 'core') {
       cell.over = this.add.image(x, y, 'glow').setDisplaySize(TILE * 1.6, TILE * 1.6).setBlendMode('ADD').setTint(0xff4fd8).setAlpha(0.6);
@@ -395,10 +468,10 @@ export class MineScene extends Phaser.Scene {
     // a shadow strip on the shaft edges
     // (world x, screen y: they scroll sideways with the portrait camera)
     this.edges = this.add.graphics().setScrollFactor(1, 0).setDepth(9);
-    this.edges.fillStyle(0x000000, 0.35).fillRect(SHAFT_X - 10, 0, 10, 1600).fillRect(SHAFT_X + COLS * TILE, 0, 10, 1600);
-    this.edges.fillStyle(0x000000, 0.25).fillRect(-1000, 0, SHAFT_X - 10 + 1000, 1600).fillRect(SHAFT_X + COLS * TILE + 10, 0, WORLD_W + 1000, 1600);
+    this.edges.fillStyle(0x000000, 0.35).fillRect(SHAFT_X - 10, -600, 10, 2400).fillRect(SHAFT_X + COLS * TILE, -600, 10, 2400);
+    this.edges.fillStyle(0x000000, 0.25).fillRect(-1000, -600, SHAFT_X - 10 + 1000, 2400).fillRect(SHAFT_X + COLS * TILE + 10, -600, WORLD_W + 1000, 2400);
     // darkness and the pod's headlamp
-    this.vignette = this.add.image(this.W / 2, this.H / 2, 'vignette').setDisplaySize(this.W, this.H).setScrollFactor(0).setDepth(40).setAlpha(0);
+    this.vignette = this.hudify(this.add.image(this.W / 2, this.H / 2, 'vignette').setDisplaySize(this.W, this.H).setDepth(40).setAlpha(0));
     this.cable = this.add.graphics().setDepth(19);
     this.colorDepth = -1;
   }
@@ -443,7 +516,8 @@ export class MineScene extends Phaser.Scene {
     this.fxAmbient = this.add.particles(0, 0, 'px', {
       x: { min: 0, max: 1800 }, y: { min: 0, max: 1600 }, lifespan: 4000, speedY: { min: -20, max: 20 }, speedX: { min: -15, max: 15 },
       scale: { start: 1, end: 0.3 }, alpha: { start: 0, end: 0.8, ease: 'Sine.inOut' }, frequency: 120, blendMode: 'ADD', tint: tintOp,
-    }).setScrollFactor(0).setDepth(38);
+    }).setDepth(38);
+    this.hudify(this.fxAmbient);
     this.fxAmbient.stop();
   }
 
@@ -471,8 +545,7 @@ export class MineScene extends Phaser.Scene {
     const hud = (o) => {
       // The children too: Phaser hit-tests a container's child with the child's own scroll
       // factor, so without this the HUD buttons stop taking taps once the camera scrolls.
-      const fix = (x) => (x.setScrollFactor?.(0), x.list?.forEach(fix));
-      fix(o);
+      this.hudify(o);
       o.setDepth(100);
       this.hudObjs.push(o);
       return o;
@@ -490,9 +563,9 @@ export class MineScene extends Phaser.Scene {
   buildHudLandscape(hud) {
     const W = this.W;
     const H = this.H;
-    const pw = HUD_COL - 24;
-    const lx = HUD_COL / 2;
-    const rx = W - HUD_COL / 2;
+    const pw = this.hudCol - 20;
+    const lx = this.hudCol / 2;
+    const rx = W - this.hudCol / 2;
     const bh = Math.max(64, tapSize());
     this.hudTop = 0;
     this.hudTextW = pw - 16;
@@ -580,12 +653,13 @@ export class MineScene extends Phaser.Scene {
     hud(this.add.rectangle(W / 2, 170, W, 60, 0x0a0f1c, 0.55));
     this.gauge = depthGauge(this, { x: 26, y: 156, len: W - 64, vertical: false, best: this.S.bestDepth, thick: 14, add: hud });
     this.hudTop = 204; // keep the pod and the rig below this (camTarget)
-    // thumb buttons: 96 game px ≈ 64 CSS px on a phone
-    const bh = 96;
+    // thumb buttons: ~64 CSS px tall (96 game px on a phone, less on a tablet), and no
+    // wider than a thumb needs, so they don't cover the playfield on big screens
+    const bh = Math.max(tapSize(), Math.min(96, Math.ceil(64 / view.css)));
     const by = H - m - bh / 2 - 8;
     const avail = W - 4 * m - bh;
-    const recallW = Math.round(avail * 0.54);
-    const blastW = avail - recallW;
+    const recallW = Math.min(Math.round(avail * 0.54), Math.ceil(230 / view.css));
+    const blastW = Math.min(avail - recallW, Math.ceil(190 / view.css));
     this.recallBtn = hud(button(this, m + recallW / 2, by, 'Recall', () => this.endRun('recall'), { width: recallW, height: bh, size: 30, color: 0x2a3b5c, textColor: '#e8f0ff' }));
     this.blastBtn = hud(button(this, 2 * m + recallW + blastW / 2, by, `Blast ×${this.blasts}`, () => this.blast(), { width: blastW, height: bh, size: 28, color: 0xe8453c, textColor: '#ffffff' }));
     this.pauseBtn = hud(iconButton(this, W - m - bh / 2, by, 'ui-pause', () => this.pauseGame(), bh));
@@ -621,7 +695,7 @@ export class MineScene extends Phaser.Scene {
   buildOverlay() {
     // tutorial hint bubble (world space, follows the pod)
     this.hint = text(this, 0, 0, '', 22, C.text, { backgroundColor: '#0a0f1cdd', padding: { x: 12, y: 8 }, strokeThickness: 0 }).setDepth(90).setVisible(false);
-    this.flash = this.add.rectangle(0, 0, 1800, 1600, 0xffffff).setOrigin(0).setScrollFactor(0).setDepth(200).setAlpha(0);
+    this.flash = this.hudify(this.add.rectangle(0, 0, 1800, 1600, 0xffffff).setOrigin(0).setDepth(200).setAlpha(0));
     // auto-drill marker (follows the pod)
     this.autoMark = text(this, 0, 0, 'AUTO ▼', 17, '#ffd23f', { backgroundColor: '#0a0f1ccc', padding: { x: 6, y: 2 }, strokeThickness: 0 }).setDepth(89).setVisible(false);
   }
@@ -660,9 +734,9 @@ export class MineScene extends Phaser.Scene {
 
   /** Direction of a pointer from the pod: down / up / left / right, or 'stop' on the pod. */
   pointerDir(p) {
-    const cam = this.cameras.main;
-    const dx = p.x - (this.pod.x - cam.scrollX);
-    const dy = p.y - (this.pod.y - cam.scrollY);
+    const w = this.cameras.main.getWorldPoint(p.x, p.y);
+    const dx = w.x - this.pod.x;
+    const dy = w.y - this.pod.y;
     if (Math.hypot(dx, dy) < TILE * 0.55) return 'stop';
     const a = Phaser.Math.RadToDeg(Math.atan2(dy, dx)); // 90 = down
     if (a > 35 && a < 145) return 'down';
@@ -889,7 +963,7 @@ export class MineScene extends Phaser.Scene {
     this.blocksBroken++;
 
     this.nextTint = tint;
-    const heavy = cell.kind === 'hard' || cell.kind === 'wall' || cell.kind === 'seal' || cell.kind === 'core';
+    const heavy = cell.kind === 'hard' || cell.kind === 'wall' || cell.kind === 'seal' || cell.kind === 'core' || cell.kind === 'geode';
     this.fxChunks.explode(heavy ? 9 : 6, x, y);
     this.fxDust.explode(3, x, y);
     if (heavy) this.fxSparks.explode(6, x, y);
@@ -932,6 +1006,17 @@ export class MineScene extends Phaser.Scene {
       if (this.firstRun && this.tutStep < 3) this.setTut(3);
     } else if (crit) {
       this.spawnGems(x, y, oreValue(d) * mult * 0.5, 3, z.blocks.ore.gem, z.blocks.ore.gemTint, 'Lucky Strikes');
+    }
+    if (cell.kind === 'geode') {
+      // eight ores' worth of gems in one pop
+      this.spawnGems(x, y, oreValue(d) * mult * 8, 9, 'ore_ruby', 0xff7ad9, 'Geodes');
+      this.fxStars.explode(14, x, y);
+      this.fxRing.explode(1, x, y);
+      play('chest');
+      if (!this.S.tips.geode) {
+        this.S.tips.geode = true;
+        toast(this, 'GEODE! Pink rocks hold a burst of gems', { y: this.toastY() + 40, color: '#ff9ae8', size: 26, hold: 2600 });
+      } else toast(this, 'GEODE!', { y: this.toastY() + 40, color: '#ff9ae8', size: 30, hold: 700 });
     }
     if (cell.kind === 'fuel') {
       const add = this.tank * CFG.fuelCellShare;
@@ -1094,7 +1179,8 @@ export class MineScene extends Phaser.Scene {
     this.kick(6, 160);
     this.nextTint = 0xff9f1c;
     this.fxRing.explode(1, this.pod.x, this.pod.y);
-    this.tweens.add({ targets: this.cameras.main, zoom: 1.05, duration: 160, yoyo: true, hold: 200 });
+    const cam = this.cameras.main;
+    this.tweens.add({ targets: cam, zoom: this.zoom * 1.05, duration: 160, yoyo: true, hold: 200, onComplete: () => cam.setZoom(this.zoom) });
     toast(this, 'OVERDRIVE!', { y: this.toastY() + 50, color: '#ff9f1c', size: 40, hold: 600 });
     if (!this.S.tips.overdrive) {
       this.S.tips.overdrive = true;
@@ -1222,9 +1308,10 @@ export class MineScene extends Phaser.Scene {
       play('fanfare');
       cg.happytime();
       const cw = Math.min(600, this.W - 24);
-      const card = this.add.container(this.W / 2, -80).setScrollFactor(0).setDepth(150);
+      const card = this.add.container(this.W / 2, -80).setDepth(150);
       const bg = plate(this, 0, 0, cw, 120, { tint: z.glow, alpha: 1, key: 'ui-panel-notch' });
       card.add([bg, plate(this, 0, 0, cw - 16, 104, { tint: 0x0d1424, alpha: 0.95 }), text(this, 0, -22, 'NEW ZONE', 22, C.dim), fit(text(this, 0, 18, z.name, 46, Phaser.Display.Color.IntegerToColor(z.glow).rgba), cw - 40)]);
+      this.hudify(card);
       this.tweens.add({ targets: card, y: this.portrait ? 210 : 150, duration: 450, ease: 'Back.out' });
       this.tweens.add({ targets: card, y: -100, delay: 2200, duration: 400, ease: 'Back.in', onComplete: () => card.destroy() });
       if (zi === 1) toast(this, 'Crystals of one colour shatter together!', { y: this.toastY() + 90, color: C.cyan, hold: 2600 });
@@ -1371,7 +1458,8 @@ export class MineScene extends Phaser.Scene {
   }
 
   updateBackground() {
-    const d = Math.max(0, this.depthOf(Math.floor((this.cameras.main.scrollY + this.H * 0.4 - SURFACE_Y) / TILE)));
+    const [vTop, vBot] = this.viewY();
+    const d = Math.max(0, this.depthOf(Math.floor((vTop + (vBot - vTop) * 0.4 - SURFACE_Y) / TILE)));
     if (d === this.colorDepth) return;
     this.colorDepth = d;
     const zi = zoneIndex(d);
@@ -1381,7 +1469,7 @@ export class MineScene extends Phaser.Scene {
     const t = next ? Phaser.Math.Clamp((d - (next.from - 20)) / 20, 0, 1) : 0;
     const top = next ? lerpColor(z.bg[0], next.bg[0], t) : z.bg[0];
     const bot = next ? lerpColor(z.bg[1], next.bg[1], t) : z.bg[1];
-    this.bg.clear().fillGradientStyle(top, top, bot, bot, 1).fillRect(0, 0, 1800, 1600);
+    this.bg.clear().fillGradientStyle(top, top, bot, bot, 1).fillRect(-600, -600, 3000, 2800);
     // darkness grows with depth
     const dark = Phaser.Math.Clamp((d - 4) / 30, 0, 1) * (0.55 + zi * 0.06);
     this.vignette.setAlpha(dark);

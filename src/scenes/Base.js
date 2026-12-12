@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import cg from '@cg';
-import { C, tapSize } from '../config.js';
+import { C, tapSize, view } from '../config.js';
 import { UPGRADES, cost, fx, droneShare } from '../data/balance.js';
 import { getSave, writeSave, takeOffline, dailyState, claimDaily, addGems } from '../save.js';
 import { fmt, fmtTime } from '../format.js';
@@ -8,13 +8,12 @@ import { play } from '../sfx.js';
 import { text, panel, plate, button, iconButton, soundToggle, toast, fit, switchRow, segmentRow } from '../ui.js';
 import { isMuted } from '../sound.js';
 import { playMusic, setMusicEnabled } from '../music.js';
-import { iconKey } from '../textures.js';
+import { iconKey, ICON_BADGE } from '../textures.js';
 import { depthGauge } from '../gauge.js';
 import { CORE_DEPTH } from '../data/balance.js';
 
 const LIST_X = 6000; // the shop list lives off-screen, seen through its own camera
 const PAD = 16;
-const CARD_H = 92;
 const RIG_H = 204; // rig height above the ground at scale 1
 const clamp = Phaser.Math.Clamp;
 
@@ -29,9 +28,14 @@ function layoutFor(W, H, S) {
   const drones = S.upgrades.drones > 0;
   const title = true; // the logo stays on the base screen (Round-1 fix 6)
   const L = { W, H, tap, icon, portrait: H > W, daily, drones, title };
+  // upgrade list height (cards are taller on phones, with bigger text)
+  L.cardH = view.css < 0.8 ? 112 : 100;
+  const shownN = UPGRADES.filter((u) => S.bestDepth >= u.unlock).length;
+  const locked = UPGRADES.some((u) => S.bestDepth < u.unlock);
+  L.listH = (S.upgrades.drill === 0 && S.stats.runs >= 1 ? 40 : 8) + shownN * (L.cardH + 8) + (locked ? 64 : 0);
 
   if (L.portrait) {
-    const top = clamp(H - 380, 545, 680); // the shop panel starts here
+    const top = clamp(Math.max(H - 380, H * 0.5), 545, 680); // the shop panel starts here (tall screens: more shop, less sky)
     L.digY = top - 78;
     L.hintY = top - 14;
     L.groundY = top - 156;
@@ -58,10 +62,13 @@ function layoutFor(W, H, S) {
     ];
     L.gw = Math.min(300, L.areaW - 2 * PAD - icon - 16);
     L.dailyBtn = { x: PAD + 85, y: 150 + Math.max(58, tap) / 2, w: 170 };
-    L.shopPanel = { cx: W - 8 - shopW / 2, cy: H / 2, w: shopW, h: H - 16 };
+    // the panel fits its content (no empty bottom third), up to the full height
+    const listWin = Math.min(H - 120, L.listH + 4);
+    const panelH = 104 + listWin + 12;
+    L.shopPanel = { cx: W - 8 - shopW / 2, cy: 8 + panelH / 2, w: shopW, h: panelH };
     L.shopTitleY = 52;
     L.shopSubY = 84;
-    L.shop = { x: W - 8 - shopW + 16, y: 104, w: shopW - 40, h: H - 120 };
+    L.shop = { x: W - 8 - shopW + 16, y: 104, w: shopW - 40, h: listWin };
   }
   // HUD rows (gems, best depth, daily, drone income), then what is left for the rig
   L.gemsY = 51;
@@ -121,6 +128,7 @@ export class BaseScene extends Phaser.Scene {
     this.busy = false;
     this.popup = null;
     this.lay = layoutFor(this.scale.width, this.scale.height, this.S);
+    this.cardH = this.lay.cardH;
     this.offlineOpen = null;
     // Offline earnings are credited (and saved) right away; the popup only shows them.
     // So DIG, a key press or a reload before Collect can't lose them.
@@ -222,6 +230,12 @@ export class BaseScene extends Phaser.Scene {
     // daily crate + drones
     const db = L.dailyBtn;
     this.dailyBtn = button(this, db.x, db.y, 'Daily', () => this.openDaily(), { width: db.w, height: 58, size: 24, color: 0x2fd07a, textColor: '#06210f' });
+    // while the next crate is not ready: a flat timer pill, clearly not a button
+    this.dailyPill = this.add.container(db.x, db.y);
+    this.dailyPill.add(this.add.graphics().fillStyle(0x0d1424, 0.75).fillRoundedRect(-db.w / 2, -22, db.w, 44, 22).lineStyle(2, 0x3b5b8a, 0.8).strokeRoundedRect(-db.w / 2, -22, db.w, 44, 22));
+    this.dailyPill.add(this.add.image(-db.w / 2 + 26, 0, 'crate').setScale(0.26));
+    this.dailyPillText = fit(text(this, 14, 0, '', 20, C.dim), db.w - 64);
+    this.dailyPill.add(this.dailyPillText);
     this.refreshDaily();
     if (S.upgrades.drones > 0) {
       const perH = S.incomeRate * droneShare(S.upgrades) * 3600;
@@ -234,15 +248,15 @@ export class BaseScene extends Phaser.Scene {
   refreshDaily() {
     if (!this.dailyBtn) return;
     const d = dailyState();
-    this.dailyBtn.setVisible(d.unlocked);
+    this.dailyBtn.setVisible(d.unlocked && d.available);
+    this.dailyPill.setVisible(d.unlocked && !d.available);
     if (!d.unlocked) return;
     if (d.available) {
       this.dailyBtn.setLabel(`Daily ×${d.mult}`).setEnabled(true).pulse(true);
     } else {
       const now = new Date();
       const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      this.dailyBtn.setLabel(fmtTime((tomorrow - now) / 1000)).setEnabled(true).pulse(false);
-      this.dailyBtn.setAlpha(0.6);
+      fit(this.dailyPillText.setText(fmtTime((tomorrow - now) / 1000)), this.lay.dailyBtn.w - 64);
     }
   }
 
@@ -319,15 +333,15 @@ export class BaseScene extends Phaser.Scene {
     for (const u of shown) {
       const card = this.makeCard(u, y, !seen.has(u.id) && S.stats.runs > 0 && u.unlock > 0);
       this.cards.push(card);
-      y += CARD_H + 8;
+      y += this.cardH + 8;
     }
     if (nextLocked) {
       const SHOP_W = this.lay.shop.w;
-      const c = this.add.container(LIST_X + SHOP_W / 2, y + CARD_H / 2);
-      const g = plate(this, 0, 0, SHOP_W - 20, CARD_H, { tint: 0x121a2e, alpha: 0.8 });
+      const c = this.add.container(LIST_X + SHOP_W / 2, y + 28);
+      const g = plate(this, 0, 0, SHOP_W - 20, 56, { tint: 0x121a2e, alpha: 0.8 });
       c.add([g, fit(text(this, 0, 0, `🔒  New upgrade at ${nextLocked.unlock} m`, 22, C.dim), SHOP_W - 50)]);
       this.cards.push(c);
-      y += CARD_H + 8;
+      y += 64;
     }
     this.listH = y;
     S.seenUpgrades = shown.map((u) => u.id);
@@ -342,7 +356,7 @@ export class BaseScene extends Phaser.Scene {
       case 'fuel': return `Tank ${fx.fuel(L)} → ${fx.fuel(n)}`;
       case 'polish': return `Gems ×${fx.gemMult(L).toFixed(1)} → ×${fx.gemMult(n).toFixed(1)}`;
       case 'engine': return `Speed +${L.engine * 10}% → +${n.engine * 10}%`;
-      case 'magnet': return `Radius ${fx.magnetRadius(L)} → ${fx.magnetRadius(n)} tiles`;
+      case 'magnet': return `Gems +${pct(fx.collect(L) - 1)} → +${pct(fx.collect(n) - 1)}`;
       case 'drones': return `Drones ${L.drones} → ${n.drones}`;
       case 'elevator': return `Start at ${pct(fx.liftPct(L))} → ${pct(fx.liftPct(n))} of best`;
       case 'storage': return `Offline cap ${fx.capH(L)} h → ${fx.capH(n)} h`;
@@ -364,25 +378,35 @@ export class BaseScene extends Phaser.Scene {
     const maxed = lvl >= u.max;
     const price = cost(u, lvl);
     const can = !maxed && S.gems >= price;
-    const c = this.add.container(LIST_X + SHOP_W / 2, y + CARD_H / 2);
-    c.add(plate(this, 0, 0, SHOP_W - 20, CARD_H, { tint: can ? 0x34507f : 0x1b2740, alpha: 1 }));
-    if (can) c.add(this.add.graphics().lineStyle(2, 0xffc83d, 0.8).strokeRoundedRect(-SHOP_W / 2 + 11, -CARD_H / 2 + 1, SHOP_W - 22, CARD_H - 2, 10));
+    const CH = this.cardH;
+    const big = CH > 100; // phones: bigger text
+    const c = this.add.container(LIST_X + SHOP_W / 2, y + CH / 2);
+    c.add(plate(this, 0, 0, SHOP_W - 20, CH, { tint: can ? 0x34507f : 0x1b2740, alpha: 1 }));
+    if (can) c.add(this.add.graphics().lineStyle(2, 0xffc83d, 0.8).strokeRoundedRect(-SHOP_W / 2 + 11, -CH / 2 + 1, SHOP_W - 22, CH - 2, 10));
     const ix = -SHOP_W / 2 + 54;
-    c.add(plate(this, ix, 0, 64, 64, { tint: 0x0f1628, alpha: 0.85, key: 'ui-panel-notch' }));
-    let key = iconKey(u.id);
-    if (u.id === 'drill') key = ['pick_bronze', 'pick_iron', 'pick_silver', 'pick_gold', 'pick_diamond'][Math.min(4, Math.floor(lvl / 10))];
-    c.add(this.add.image(ix, 0, key).setDisplaySize(52, 52));
+    // one style for every icon: a white glyph on a round badge coloured by upgrade kind
+    const badge = ICON_BADGE[u.id] ?? 0x5b7cfa;
+    c.add(this.add.circle(ix, 2, 31, 0x0a0f1c, 0.6));
+    c.add(this.add.circle(ix, 0, 30, badge).setStrokeStyle(3, Phaser.Display.Color.IntegerToColor(badge).lighten(25).color));
+    const glyph = (dx, dy, col) => {
+      const im = this.add.image(ix + dx, dy, iconKey(u.id));
+      im.setScale(38 / Math.max(im.width, im.height)).setTint(col).setTintMode(Phaser.TintModes.FILL);
+      return im;
+    };
+    c.add([glyph(0, 2, 0x0a0f1c).setAlpha(0.35), glyph(0, 0, 0xffffff)]);
     // narrow lists get a narrower Buy button; text shrinks to fit what is left
     const buyW = SHOP_W < 500 ? 124 : 150;
     const buyX = SHOP_W / 2 - 14 - buyW / 2;
     const tx = -SHOP_W / 2 + 100;
     const textW = buyX - buyW / 2 - 10 - tx;
-    const lvT = text(this, 0, -21, maxed ? 'MAX' : `Lv ${lvl}`, 17, maxed ? C.gold : C.dim).setOrigin(0, 0.5);
-    const nameT = fit(text(this, tx, -22, u.name, 24, C.text).setOrigin(0, 0.5), textW - lvT.width - 10);
+    // name + level, then a plain summary ("+ Faster drilling"), then the numbers
+    const row = big ? [-32, 2, 32] : [-27, 3, 29];
+    const lvT = text(this, 0, row[0] + 1, maxed ? 'MAX' : `Lv ${lvl}`, big ? 20 : 17, maxed ? C.gold : C.dim).setOrigin(0, 0.5);
+    const nameT = fit(text(this, tx, row[0], u.name, big ? 28 : 24, C.text).setOrigin(0, 0.5), textW - lvT.width - 10);
     lvT.x = tx + nameT.displayWidth + 8;
     c.add([nameT, lvT]);
-    c.add(fit(text(this, tx, 12, this.effectText(u), 17, '#b9c8e8', { strokeThickness: 0 }).setOrigin(0, 0.5), textW));
-    c.add(fit(text(this, tx, 34, u.desc, 15, C.dim, { strokeThickness: 0 }).setOrigin(0, 0.5), textW));
+    c.add(fit(text(this, tx, row[1], `+ ${u.summary}`, big ? 24 : 20, '#7cf0a8', { strokeThickness: 0 }).setOrigin(0, 0.5), textW));
+    c.add(fit(text(this, tx, row[2], this.effectText(u), big ? 20 : 17, '#b9c8e8', { strokeThickness: 0 }).setOrigin(0, 0.5), textW));
     c.buyX = buyX;
     if (isNew) {
       const tag = text(this, ix + 24, -34, 'NEW', 15, '#ffffff', { backgroundColor: '#e8453c', padding: { x: 5, y: 1 }, strokeThickness: 0 });
@@ -507,6 +531,9 @@ export class BaseScene extends Phaser.Scene {
       });
     };
     build(box, close, w, h);
+    // anything made before the popup (e.g. measured text) was hidden from popCam: undo that
+    const show = (o) => ((o.cameraFilter &= ~popCam.id), o.list?.forEach(show));
+    show(layer);
     box.setScale(0.8);
     this.tweens.add({ targets: box, scale: 1, duration: 220, ease: 'Back.out' });
     return layer;
@@ -532,35 +559,39 @@ export class BaseScene extends Phaser.Scene {
 
   openDaily() {
     const d = dailyState();
-    if (!d.unlocked) return;
-    this.modal(560, 380, (box, close, w) => {
-      box.add(fit(text(this, 0, -145, 'Daily Supply Crate', 36, C.text), w - 40));
+    if (!d.unlocked || !d.available) return;
+    const bh = Math.max(64, this.lay.tap);
+    const h = 120 + 120 + 70 + bh + 60;
+    this.modal(560, h, (box, close, w) => {
+      const top = -h / 2;
+      box.add(fit(text(this, 0, top + 44, 'Daily Supply Crate', 34, C.text), w - 120));
+      // close (X), top right
+      box.add(iconButton(this, w / 2 - 34, top + 34, 'ic-close', close, 48));
       for (let i = 0; i < 7; i++) {
         const on = i < d.streak;
-        box.add(this.add.rectangle(-150 + i * 50, -95, 40, 14, on ? 0x2fd07a : 0x2a3b5c));
+        box.add(this.add.rectangle(-150 + i * 50, top + 88, 40, 12, on ? 0x2fd07a : 0x2a3b5c));
       }
-      box.add(text(this, 0, -66, `Streak day ${d.streak}  ·  ×${d.mult}`, 20, C.dim));
-      box.add(this.add.image(-90, 0, 'gem-ui').setScale(1.3));
-      box.add(text(this, 30, 0, fmt(d.gems), 54, C.cyan));
-      if (d.available) {
-        box.add(button(this, 0, 110, 'Open', () => {
-          const got = claimDaily();
-          play('chest');
-          this.gemFountain();
-          this.gemText.setText(fmt(this.S.gems));
-          fit(this.gemText, this.lay.gw - 90);
-          toast(this, `+${fmt(got)} gems`, { y: this.lay.H * 0.4, color: C.cyan });
-          this.renderCards();
-          this.refreshDaily();
-          close();
-        }, { width: 260, color: 0x2fd07a, textColor: '#06210f' }));
-        box.add(fit(text(this, 0, 166, 'Come back tomorrow to grow the streak!', 17, C.dim), w - 40));
-      } else {
-        box.add(fit(text(this, 0, 70, 'Already opened today. Come back tomorrow!', 20, C.gold), w - 40));
-        box.add(button(this, 0, 140, 'OK', close, { width: 200, height: 60 }));
-      }
+      box.add(text(this, 0, top + 112, `Streak day ${d.streak}  ·  ×${d.mult}`, 20, C.dim));
+      const crate = this.add.image(-110, top + 196, 'crate').setScale(0.9);
+      box.add(crate);
+      this.tweens.add({ targets: crate, angle: { from: -4, to: 4 }, duration: 260, yoyo: true, repeat: -1, repeatDelay: 900, ease: 'Sine.inOut' });
+      box.add(this.add.image(10, top + 196, 'gem-ui').setScale(1.1));
+      box.add(text(this, 40, top + 196, fmt(d.gems), 50, C.cyan).setOrigin(0, 0.5));
+      box.add(button(this, 0, top + 280 + bh / 2, 'Open', () => {
+        const got = claimDaily();
+        play('chest');
+        this.gemFountain();
+        this.gemText.setText(fmt(this.S.gems));
+        fit(this.gemText, this.lay.gw - 90);
+        toast(this, `+${fmt(got)} gems`, { y: this.lay.H * 0.4, color: C.cyan });
+        this.renderCards();
+        this.refreshDaily();
+        close();
+      }, { width: 260, height: bh, color: 0x2fd07a, textColor: '#06210f' }));
+      box.add(fit(text(this, 0, top + 280 + bh + 30, 'Come back tomorrow to grow the streak!', 17, C.dim), w - 40));
     });
   }
+
 
   openSettings() {
     const S = this.S;
@@ -606,36 +637,46 @@ export class BaseScene extends Phaser.Scene {
 
   openCredits() {
     const L = this.lay;
-    const w = Math.min(900, L.W - 24);
-    const lines = [
-      'Game design & code: aiwilltakeourjobs',
-      '',
-      'Music by Kevin MacLeod (incompetech.com)',
-      '"Funk Game Loop" and "Mining by Moonlight"',
-      'Licensed under Creative Commons: By Attribution 4.0',
-      'creativecommons.org/licenses/by/4.0/',
-      '',
-      'Art, UI and sound by Kenney (kenney.nl), CC0:',
-      'Voxel Pack, Particle Pack, Smoke Particles, Space Shooter Remastered, UI Pack: Sci-fi,',
-      'Game Icons, Impact Sounds, Interface Sounds, Digital Audio, Sci-fi Sounds',
-      '',
-      'Font: Lilita One by Juan Montoreano, SIL Open Font License 1.1',
-      'Drill pod, upgrade icons and drill hum: made in code',
+    const w = Math.min(920, L.W - 24);
+    const sections = [
+      ['Game', ['Design & code: aiwilltakeourjobs']],
+      ['Music', ['Kevin MacLeod (incompetech.com)', '"Funk Game Loop", "Mining by Moonlight"', 'Licensed CC BY 4.0', 'creativecommons.org/licenses/by/4.0/']],
+      ['Font', ['Lilita One by Juan Montoreano', 'SIL Open Font License 1.1']],
+      ['Art, UI and sound', ['Kenney (kenney.nl), CC0', 'Voxel Pack · Particle Pack', 'Smoke Particles · UI Pack: Sci-fi', 'Space Shooter Remastered · Game Icons', 'Impact, Interface, Digital Audio', 'and Sci-fi Sounds']],
+      ['Made in code', ['Drill pod, icons, crate, drill hum']],
     ];
+    // two columns on wide screens, one otherwise; each section: a gold heading, then lines
+    const cols = w >= 760 ? [sections.slice(0, 3), sections.slice(3)] : [sections];
+    const colW = (w - 60) / cols.length;
+    const body = this.add.container(0, 0);
+    let bodyH = 0;
+    cols.forEach((list, ci) => {
+      const x = -((cols.length - 1) * colW) / 2 + ci * colW;
+      let y = 0;
+      for (const [head, items] of list) {
+        body.add(text(this, x, y + 12, head.toUpperCase(), 18, C.gold));
+        y += 32;
+        for (const it of items) {
+          body.add(fit(text(this, x, y + 11, it, 19, C.text, { strokeThickness: 0 }), colW - 16));
+          y += 26;
+        }
+        y += 14;
+      }
+      bodyH = Math.max(bodyH, y - 14);
+    });
     const bh = Math.max(60, L.tap);
-    const chrome = 72 + bh + 34; // title + Close + margins
-    // short screens: drop the blank lines rather than shrink the text
-    const short = L.H < 620;
-    const body = text(this, 0, 0, (short ? lines.filter(Boolean) : lines).join('\n'), 19, C.text, { lineSpacing: short ? 3 : 6, strokeThickness: 0, wordWrap: { width: w - 60 } });
-    const h = Math.min(L.H - 16, body.height + chrome);
-    if (body.height > h - chrome) body.setScale((h - chrome) / body.height); // very short screens only
+    const chrome = 72 + 16 + bh + 30; // title, gap, Close, margins
+    const h = Math.min(L.H - 16, bodyH + chrome);
+    const k = Math.min(1, (h - chrome) / bodyH); // very short screens only
+    body.setScale(k);
     this.modal(w, h, (box, close) => {
       box.add(text(this, 0, -h / 2 + 40, 'Credits', 36, C.text));
-      body.y = -h / 2 + 72 + body.displayHeight / 2;
+      body.y = -h / 2 + 72;
       box.add(body);
-      box.add(button(this, 0, h / 2 - 24 - bh / 2, 'Close', close, { width: 220, height: bh }));
+      box.add(button(this, 0, h / 2 - 22 - bh / 2, 'Close', close, { width: 220, height: bh }));
     });
   }
+
 
   gemFountain() {
     const p = this.add.particles(0, 0, 'gem-ui', { emitting: false, speed: { min: 200, max: 480 }, angle: { min: 230, max: 310 }, gravityY: 900, lifespan: 900, scale: { start: 0.7, end: 0.3 }, rotate: { min: 0, max: 360 } }).setDepth(600);
