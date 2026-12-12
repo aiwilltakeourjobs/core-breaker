@@ -10,7 +10,7 @@
 
 import Phaser from 'phaser';
 import cg from '@cg';
-import { GAME_ID, WIDTH, HEIGHT } from './config.js';
+import { GAME_ID, viewSize } from './config.js';
 import { initSound } from './sound.js';
 import { initSfx } from './sfx.js';
 import { initMusic, musicState } from './music.js';
@@ -33,7 +33,7 @@ async function boot() {
   // import.meta.env.DEV is false in `npm run build`, so the cover scene is not in the upload.
   const capture = import.meta.env.DEV && cg.env !== 'crazygames' && q.get('capture') === 'cover';
   const CoverScene = capture ? (await import('./scenes/Cover.js')).CoverScene : null;
-  const size = capture ? { width: Number(q.get('w')) || 1920, height: Number(q.get('h')) || 1080 } : { width: WIDTH, height: HEIGHT };
+  const size = capture ? { width: Number(q.get('w')) || 1920, height: Number(q.get('h')) || 1080 } : viewSize();
 
   const game = new Phaser.Game({
     type: Phaser.AUTO, // WebGL, Canvas fallback
@@ -51,6 +51,21 @@ async function boot() {
     callbacks: { preBoot: (g) => capture && g.registry.set('firstScene', 'Cover') },
   });
   initSound(game);
+
+  // Rotate / resize: switch between the landscape and portrait game sizes. Scenes listen
+  // for 'relayout' and rebuild their layout in place (a run keeps all its state).
+  let cur = size;
+  let resizeTimer = 0;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      const s = viewSize();
+      if (capture || (s.width === cur.width && Math.abs(s.height - cur.height) < 24)) return;
+      cur = s;
+      game.scale.setGameSize(s.width, s.height);
+      game.events.emit('relayout', s.height > s.width);
+    }, 120);
+  });
   initSfx(game);
   initMusic(game, S.settings.music !== false);
 

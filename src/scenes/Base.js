@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import cg from '@cg';
-import { WIDTH, HEIGHT, C } from '../config.js';
+import { C } from '../config.js';
 import { UPGRADES, cost, fx, droneShare } from '../data/balance.js';
 import { getSave, writeSave, takeOffline, dailyState, claimDaily, addGems } from '../save.js';
 import { fmt, fmtTime } from '../format.js';
@@ -9,12 +9,28 @@ import { text, panel, plate, button, iconButton, soundToggle, toast } from '../u
 import { playMusic, setMusicEnabled } from '../music.js';
 import { iconKey } from '../textures.js';
 
-const GROUND_Y = 470;
-const SHOP_X = 700;
-const SHOP_Y = 104;
-const SHOP_W = 560;
-const SHOP_H = HEIGHT - SHOP_Y - 16;
 const LIST_X = 6000; // the shop list lives off-screen, seen through its own camera
+
+// Landscape: rig and DIG on the left, upgrades on the right.
+// Portrait: rig and DIG on top, upgrades in a scrollable panel below.
+function layoutFor(W, H) {
+  if (H > W) {
+    const top = 640;
+    const listY = top + 84;
+    return {
+      W, H, portrait: true, groundY: 460, rigX: 360, titleY: 200, digY: 560, hintY: 616, sunX: 480, iconX: W - 50,
+      shopPanel: { cx: W / 2, cy: (top + H - 8) / 2, w: W - 24, h: H - 8 - top },
+      shopTitleY: top + 34, shopSubY: top + 64,
+      shop: { x: 30, y: listY, w: W - 60, h: H - 20 - listY },
+    };
+  }
+  return {
+    W, H, portrait: false, groundY: 470, rigX: 330, titleY: 196, digY: 620, hintY: 690, sunX: 470, iconX: 600,
+    shopPanel: { cx: 980, cy: H / 2, w: 584, h: H - 16 },
+    shopTitleY: 52, shopSubY: 84,
+    shop: { x: 700, y: 104, w: 560, h: H - 104 - 16 },
+  };
+}
 const CARD_H = 92;
 
 let sessionStart = performance.now();
@@ -27,6 +43,7 @@ export class BaseScene extends Phaser.Scene {
 
   init(data) {
     this.fromRun = data?.fromRun || null;
+    this.reopenOffline = data?.offline || null;
   }
 
   create() {
@@ -36,13 +53,20 @@ export class BaseScene extends Phaser.Scene {
     this.S = getSave();
     this.busy = false;
     this.popup = null;
+    this.lay = layoutFor(this.scale.width, this.scale.height);
+    this.offlineOpen = null;
+    // rotate / resize: rebuild the screen in the other layout
+    const relayout = () => this.scene.restart({ fromRun: this.fromRun, offline: this.offlineOpen });
+    this.game.events.on('relayout', relayout);
+    this.events.once('shutdown', () => this.game.events.off('relayout', relayout));
     this.drawWorld();
     this.drawHud();
     this.buildShop();
     this.buildDig();
 
     // offline earnings popup on the first visit of a session
-    if (!this.fromRun) {
+    if (this.reopenOffline) this.time.delayedCall(100, () => this.showOffline(this.reopenOffline));
+    else if (!this.fromRun) {
       const off = takeOffline();
       if (off.gems > 0) this.time.delayedCall(300, () => this.showOffline(off));
     }
@@ -53,9 +77,10 @@ export class BaseScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ scenery
   drawWorld() {
+    const { W: WIDTH, H: HEIGHT, groundY: GROUND_Y } = this.lay;
     const g = this.add.graphics();
     g.fillGradientStyle(0x4fa8ff, 0x4fa8ff, 0xaee3ff, 0xaee3ff, 1).fillRect(0, 0, WIDTH, GROUND_Y);
-    this.add.image(560, 80, 'sun').setScale(0.9);
+    this.add.image(this.lay.sunX, 70, 'sun').setScale(0.9); // clear of the sound/settings buttons
     for (let i = 0; i < 4; i++) {
       const cl = this.add.image(60 + i * 190, 70 + (i % 2) * 60, 'clouds').setAlpha(0.9).setScale(1.1 + (i % 3) * 0.3);
       this.tweens.add({ targets: cl, x: cl.x + 30, duration: 5000 + i * 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
@@ -70,7 +95,7 @@ export class BaseScene extends Phaser.Scene {
     }
     this.add.rectangle(0, GROUND_Y + 64, WIDTH, HEIGHT, 0x000000, 0.25).setOrigin(0);
     // rig over the shaft
-    const cx = 330;
+    const cx = this.lay.rigX;
     const rig = this.add.graphics();
     rig.fillStyle(0x3a3f4b).fillRect(cx - 60, GROUND_Y, 120, 12);
     rig.fillStyle(0x596070).fillRect(cx - 90, GROUND_Y - 190, 14, 190).fillRect(cx + 76, GROUND_Y - 190, 14, 190);
@@ -101,7 +126,7 @@ export class BaseScene extends Phaser.Scene {
     text(this, 166, 116, `Best depth  ${S.bestDepth} m`, 22, C.gold);
     // title on the first visits
     if (S.stats.runs < 3 && !S.upgrades.drones) {
-      const t = this.add.container(330, 196, [
+      const t = this.add.container(this.lay.rigX, this.lay.titleY, [
         text(this, 0, -26, 'ONLY 1%', 66, '#ffc83d', { stroke: '#3a1d00', strokeThickness: 11 }),
         text(this, 0, 30, 'REACH THE CORE', 38, '#ffffff', { stroke: '#3a1d00', strokeThickness: 8 }),
       ]);
@@ -114,8 +139,8 @@ export class BaseScene extends Phaser.Scene {
       const perH = S.incomeRate * droneShare(S.upgrades) * 3600;
       text(this, 166, 240, `Drones: ${fmt(perH)} gems/h offline`, 18, C.text).setOrigin(0.5);
     }
-    soundToggle(this, 600, 44);
-    iconButton(this, 600, 108, 'ui-gear', () => this.openSettings());
+    soundToggle(this, this.lay.iconX, 44);
+    iconButton(this, this.lay.iconX, 108, 'ui-gear', () => this.openSettings());
   }
 
   refreshDaily() {
@@ -135,15 +160,22 @@ export class BaseScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ shop
   buildShop() {
-    panel(this, SHOP_X + SHOP_W / 2, HEIGHT / 2, SHOP_W + 24, HEIGHT - 16);
-    text(this, SHOP_X + SHOP_W / 2, 52, 'UPGRADES', 34, C.text);
-    text(this, SHOP_X + SHOP_W / 2, 84, 'Permanent. Buy, then dig deeper.', 17, C.dim);
-    this.shopCam = this.cameras.add(SHOP_X, SHOP_Y, SHOP_W, SHOP_H).setScroll(LIST_X, 0);
+    const L = this.lay;
+    const sh = L.shop;
+    panel(this, L.shopPanel.cx, L.shopPanel.cy, L.shopPanel.w, L.shopPanel.h);
+    text(this, sh.x + sh.w / 2, L.shopTitleY, 'UPGRADES', 34, C.text);
+    text(this, sh.x + sh.w / 2, L.shopSubY, 'Permanent. Buy, then dig deeper.', 17, C.dim);
+    this.shopCam = this.cameras.add(sh.x, sh.y, sh.w, sh.h).setScroll(LIST_X, 0);
+    // scrollbar, shown when the list is taller than its window
+    this.scrollTrack = this.add.rectangle(sh.x + sh.w + 6, sh.y, 6, sh.h, 0xffffff, 0.08).setOrigin(0.5, 0);
+    this.scrollThumb = this.add.rectangle(sh.x + sh.w + 6, sh.y, 6, 40, 0xffc83d, 0.7).setOrigin(0.5, 0);
+    this.shopCam.ignore([this.scrollTrack, this.scrollThumb]);
     this.shopCam.transparent = true;
     this.cards = [];
     this.renderCards();
     // scrolling: wheel and drag inside the list
     this.scrollY = 0;
+    this.scrollTo(0);
     this.input.on('wheel', (p, _o, _dx, dy) => {
       if (this.inShop(p)) this.scrollTo(this.scrollY + dy * 0.6);
     });
@@ -161,13 +193,23 @@ export class BaseScene extends Phaser.Scene {
   }
 
   inShop(p) {
-    return p.x >= SHOP_X && p.x <= SHOP_X + SHOP_W && p.y >= SHOP_Y && p.y <= SHOP_Y + SHOP_H;
+    const sh = this.lay.shop;
+    return p.x >= sh.x && p.x <= sh.x + sh.w && p.y >= sh.y && p.y <= sh.y + sh.h;
   }
 
   scrollTo(y) {
-    const max = Math.max(0, this.listH - SHOP_H + 10);
+    const sh = this.lay.shop;
+    const max = Math.max(0, this.listH - sh.h + 10);
     this.scrollY = Phaser.Math.Clamp(y, 0, max);
     this.shopCam.setScroll(LIST_X, this.scrollY);
+    const over = max > 0;
+    this.scrollTrack.setVisible(over);
+    this.scrollThumb.setVisible(over);
+    if (over) {
+      const th = Math.max(36, (sh.h * sh.h) / (this.listH + 10));
+      this.scrollThumb.height = th;
+      this.scrollThumb.y = sh.y + (sh.h - th) * (this.scrollY / max);
+    }
   }
 
   visibleUpgrades() {
@@ -192,6 +234,7 @@ export class BaseScene extends Phaser.Scene {
       y += CARD_H + 8;
     }
     if (nextLocked) {
+      const SHOP_W = this.lay.shop.w;
       const c = this.add.container(LIST_X + SHOP_W / 2, y + CARD_H / 2);
       const g = plate(this, 0, 0, SHOP_W - 20, CARD_H, { tint: 0x121a2e, alpha: 0.8 });
       c.add([g, text(this, 0, 0, `🔒  New upgrade at ${nextLocked.unlock} m`, 22, C.dim)]);
@@ -228,6 +271,7 @@ export class BaseScene extends Phaser.Scene {
 
   makeCard(u, y, isNew) {
     const S = this.S;
+    const SHOP_W = this.lay.shop.w;
     const lvl = S.upgrades[u.id];
     const maxed = lvl >= u.max;
     const price = cost(u, lvl);
@@ -281,9 +325,9 @@ export class BaseScene extends Phaser.Scene {
     S.upgrades[u.id] = lvl + 1;
     writeSave();
     play('buy');
-    this.cameras.main.shake(80, 2 / WIDTH);
+    this.cameras.main.shake(80, 2 / this.lay.W);
     // sparkle at the card (in the shop camera's space) and refresh
-    const sx = card.x + SHOP_W / 2 - 92;
+    const sx = card.x + this.lay.shop.w / 2 - 92;
     const sy = card.y;
     const p = this.add.particles(0, 0, 'spark', { emitting: false, speed: { min: 120, max: 320 }, lifespan: 420, scale: { start: 0.8, end: 0 }, blendMode: 'ADD', tint: [0xffe066, 0xffffff, 0x6ff2ff], rotate: { min: 0, max: 360 } });
     p.explode(18, sx, sy);
@@ -303,10 +347,10 @@ export class BaseScene extends Phaser.Scene {
 
   // ------------------------------------------------------------------ dig / ads
   buildDig() {
-    this.digBtn = button(this, 330, 620, 'DIG ▼', () => this.dig(), { width: 320, height: 96, size: 48 });
+    this.digBtn = button(this, this.lay.rigX, this.lay.digY, 'DIG ▼', () => this.dig(), { width: 320, height: 96, size: 48 });
     if (this.S.stats.runs === 0 || this.S.tutorial.step >= 20) this.digBtn.pulse(true);
     if (this.S.stats.runs === 0) {
-      text(this, 330, 690, cg.isMobile ? 'Tap DIG to start' : 'Click DIG or press any key', 18, C.text);
+      text(this, this.lay.rigX, this.lay.hintY, cg.isMobile ? 'Tap DIG to start' : 'Click DIG or press any key', 18, C.text);
       this.input.keyboard.once('keydown', () => this.dig());
     } else {
       this.input.keyboard.once('keydown-ENTER', () => this.dig());
@@ -342,6 +386,7 @@ export class BaseScene extends Phaser.Scene {
   modal(w, h, build) {
     if (this.popup) return null;
     const layer = this.add.container(0, 0).setDepth(500);
+    const { W: WIDTH, H: HEIGHT } = this.lay;
     const shade = this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x05070f, 0.65).setOrigin(0).setInteractive();
     layer.add(shade);
     const box = this.add.container(WIDTH / 2, HEIGHT / 2);
@@ -368,6 +413,7 @@ export class BaseScene extends Phaser.Scene {
 
   showOffline(off) {
     play('chest');
+    this.offlineOpen = off; // re-shown if the screen rotates before Collect
     this.modal(560, 340, (box, close) => {
       box.add(text(this, 0, -120, 'Welcome back!', 40, C.text));
       box.add(text(this, 0, -70, `Your drones mined for ${fmtTime(off.seconds)}`, 22, C.dim));
@@ -375,6 +421,7 @@ export class BaseScene extends Phaser.Scene {
       box.add(text(this, 30, 0, fmt(off.gems), 54, C.cyan));
       if (off.capped) box.add(text(this, 0, 52, 'Cargo full! Upgrade Drone Cargo to store more.', 18, C.gold));
       box.add(button(this, 0, 115, 'Collect', () => {
+        this.offlineOpen = null;
         addGems(off.gems);
         writeSave();
         this.gemFountain();
@@ -452,8 +499,10 @@ export class BaseScene extends Phaser.Scene {
   }
 
   openCredits() {
-    this.modal(900, 620, (box, close) => {
-      box.add(text(this, 0, -262, 'Credits', 36, C.text));
+    const w = Math.min(900, this.lay.W - 24);
+    const h = this.lay.portrait ? 900 : 620;
+    this.modal(w, h, (box, close) => {
+      box.add(text(this, 0, -h / 2 + 48, 'Credits', 36, C.text));
       const lines = [
         'Game design & code: aiwilltakeourjobs',
         '',
@@ -469,14 +518,14 @@ export class BaseScene extends Phaser.Scene {
         'Font: Lilita One by Juan Montoreano, SIL Open Font License 1.1',
         'Drill pod, upgrade icons and drill hum: made in code',
       ];
-      box.add(text(this, 0, -20, lines.join('\n'), 19, C.text, { lineSpacing: 8, strokeThickness: 0 }));
-      box.add(button(this, 0, 250, 'Close', close, { width: 220, height: 60 }));
+      box.add(text(this, 0, -20, lines.join('\n'), 19, C.text, { lineSpacing: 8, strokeThickness: 0, wordWrap: { width: w - 60 } }));
+      box.add(button(this, 0, h / 2 - 60, 'Close', close, { width: 220, height: 60 }));
     });
   }
 
   gemFountain() {
     const p = this.add.particles(0, 0, 'gem-ui', { emitting: false, speed: { min: 200, max: 480 }, angle: { min: 230, max: 310 }, gravityY: 900, lifespan: 900, scale: { start: 0.7, end: 0.3 }, rotate: { min: 0, max: 360 } }).setDepth(600);
-    p.explode(24, WIDTH / 2, HEIGHT / 2);
+    p.explode(24, this.lay.W / 2, this.lay.H / 2);
     this.shopCam.ignore(p);
     this.time.delayedCall(1000, () => p.destroy());
   }

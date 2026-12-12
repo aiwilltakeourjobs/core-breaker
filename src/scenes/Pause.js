@@ -1,5 +1,5 @@
 import Phaser from 'phaser';
-import { WIDTH, HEIGHT, C } from '../config.js';
+import { C } from '../config.js';
 import { text, panel, button, soundToggle } from '../ui.js';
 
 // Pause: launched on top of the paused Mine scene. Mine listens for its own
@@ -10,6 +10,11 @@ export class PauseScene extends Phaser.Scene {
   }
 
   create() {
+    const WIDTH = this.scale.width;
+    const HEIGHT = this.scale.height;
+    const relayout = () => this.scene.restart();
+    this.game.events.on('relayout', relayout);
+    this.events.once('shutdown', () => this.game.events.off('relayout', relayout));
     this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x05070f, 0.7).setOrigin(0).setInteractive();
     panel(this, WIDTH / 2, HEIGHT / 2, 460, 380);
     text(this, WIDTH / 2, HEIGHT / 2 - 130, 'Paused', 56, C.text);

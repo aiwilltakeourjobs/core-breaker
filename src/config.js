@@ -1,4 +1,16 @@
 // Per-game settings.
+// Two layouts: landscape 1280×720 and portrait 720×1280, picked from the viewport's
+// aspect ratio (not from touch support). See main.js for the live switch.
+export const LANDSCAPE = { width: 1280, height: 720 };
+export const PORTRAIT = { width: 720, height: 1280 };
+export const isPortraitView = () => window.innerHeight > window.innerWidth;
+/** Portrait is 720 wide; its height follows the screen's shape (tall phones get more shaft). */
+export function viewSize() {
+  if (!isPortraitView()) return { ...LANDSCAPE };
+  const h = Math.round((720 * window.innerHeight) / Math.max(1, window.innerWidth));
+  return { width: 720, height: Math.max(1100, Math.min(1600, h)) };
+}
+
 export const GAME_ID = 'core-breaker'; // internal id (the game's old working title); keep it so saves survive. Namespaces the localStorage fallback so games on one origin don't share saves
 export const WIDTH = 1280; // logical 16:9 resolution; the Scale manager letterboxes it to any screen
 export const HEIGHT = 720;

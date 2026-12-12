@@ -1,6 +1,6 @@
 import Phaser from 'phaser';
 import cg from '@cg';
-import { WIDTH, HEIGHT, C } from '../config.js';
+import { C } from '../config.js';
 import { UPGRADES, cost } from '../data/balance.js';
 import { getSave, writeSave, addGems, recordRun } from '../save.js';
 import { fmt } from '../format.js';
@@ -26,9 +26,20 @@ export class ResultsScene extends Phaser.Scene {
     writeSave();
     this.busy = false;
 
-    this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x05070f, 0.6).setOrigin(0).setInteractive();
+    const WIDTH = this.scale.width;
+    const HEIGHT = this.scale.height;
+    const shade = this.add.rectangle(0, 0, 1280, 1600, 0x05070f, 0.6).setOrigin(0).setInteractive();
     const cx = WIDTH / 2;
     const box = this.add.container(cx, HEIGHT / 2 + 30);
+    this.box = box;
+    // rotate / resize: keep the card centred (recordRun above must not run twice)
+    const relayout = () => {
+      this.tweens.killTweensOf(box);
+      box.setPosition(this.scale.width / 2, this.scale.height / 2).setAlpha(1);
+      shade.setInteractive();
+    };
+    this.game.events.on('relayout', relayout);
+    this.events.once('shutdown', () => this.game.events.off('relayout', relayout));
     box.add(panel(this, 0, 0, 560, 520));
     const title = r.reason === 'recall' ? 'Recalled' : r.reason === 'fuel' ? 'Out of fuel' : 'Run over';
     box.add(text(this, 0, -220, title, 30, C.dim));
@@ -112,7 +123,7 @@ export class ResultsScene extends Phaser.Scene {
       S.ads.rewardedThisBreak = true;
       writeSave();
       this.totalText.setText(fmt(this.r.total * 2));
-      const stamp = text(this, WIDTH / 2 + 170, HEIGHT / 2 + 40, '×2', 56, C.gold).setScale(3).setAlpha(0);
+      const stamp = text(this, this.box.x + 170, this.box.y + 40, '×2', 56, C.gold).setScale(3).setAlpha(0);
       this.tweens.add({ targets: stamp, scale: 1, alpha: 1, duration: 240, ease: 'Back.out' });
       play('chest');
       this.msg.setText('Doubled! Thanks for watching.');

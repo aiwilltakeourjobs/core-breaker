@@ -127,11 +127,11 @@ export function makeTextures(scene) {
     g.fillStyle(0xc8fbff).fillTriangle(10, 4, 30, 4, 20, 14);
     g.fillStyle(0x1aa0d0).fillTriangle(20, 38, 20, 14, 38, 14);
   });
+  // fuel: a green droplet (the gauge) and an amber fuel can (the upgrade). No red ✕, which read as "error".
   make(scene, 'fuel-ui', 36, 40, (g) => {
-    g.fillStyle(0xe8453c).fillRoundedRect(2, 8, 32, 30, 5);
-    g.fillStyle(0xb02a24).fillRect(2, 28, 32, 10);
-    g.fillStyle(0x2b2f3a).fillRect(20, 2, 12, 8);
-    g.lineStyle(3, 0xffffff, 0.8).lineBetween(8, 16, 22, 30).lineBetween(22, 16, 8, 30);
+    g.fillStyle(0x1f9e55).fillCircle(18, 27, 12).fillTriangle(18, 1, 6.6, 22, 29.4, 22);
+    g.fillStyle(0x38e07b).fillCircle(17, 25, 10).fillTriangle(17, 3, 7.5, 21, 26.5, 21);
+    g.fillStyle(0xffffff, 0.75).fillCircle(12, 26, 3);
   });
   makeIcons(scene);
 }
@@ -141,10 +141,14 @@ export const ICON_SPRITE = { drill: 'pick_iron', polish: 'ore_diamond', engine: 
 
 function makeIcons(scene) {
   make(scene, 'ic-fuel', 64, 64, (g) => {
-    g.fillStyle(0xe8453c).fillRoundedRect(10, 14, 44, 44, 7);
-    g.fillStyle(0xb02a24).fillRect(10, 42, 44, 16);
-    g.fillStyle(0x2b2f3a).fillRect(34, 4, 16, 12);
-    g.lineStyle(5, 0xffffff, 0.85).lineBetween(20, 24, 42, 46).lineBetween(42, 24, 20, 46);
+    // jerrycan: handle, spout, body, and a droplet emblem
+    g.lineStyle(5, 0x8a5a0a).strokeRoundedRect(14, 4, 20, 14, 5);
+    g.fillStyle(0x8a93a6).fillRect(40, 4, 10, 12);
+    g.fillStyle(0xc9820f).fillRoundedRect(10, 14, 44, 46, 8);
+    g.fillStyle(0xf2a516).fillRoundedRect(10, 14, 44, 34, 8);
+    g.fillStyle(0xffc83d, 0.6).fillRect(16, 18, 32, 4);
+    g.fillStyle(0x1f9e55).fillCircle(32, 44, 9).fillTriangle(32, 26, 23.5, 40, 40.5, 40);
+    g.fillStyle(0x38e07b).fillCircle(31, 43, 7).fillTriangle(31, 28, 24.5, 39, 37.5, 39);
   });
   make(scene, 'ic-magnet', 64, 64, (g) => {
     g.lineStyle(14, 0xe8453c).beginPath().arc(32, 30, 18, Math.PI, 0, false).strokePath();
