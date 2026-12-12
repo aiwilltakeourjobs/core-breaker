@@ -25,7 +25,7 @@ function fresh() {
     ads: { lastAdAt: 0, lastRewardOfferRun: -99 },
     stats: { runs: 0, blocks: 0, overdrives: 0, playSec: 0, rewardedWatched: 0 },
     tutorial: { step: 0 },
-    settings: { shake: 1, flashes: true },
+    settings: { shake: 1, flashes: true, music: true },
   };
 }
 

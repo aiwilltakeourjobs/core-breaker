@@ -61,6 +61,11 @@ export class PreloadScene extends Phaser.Scene {
     for (const k of [...FX, ...EXPLOSION]) this.load.image(k, `fx/${k}.png`);
     for (const k of UI) this.load.image(`ui-${k}`, `ui/${k}.png`);
     this.load.image('ufo', 'sprites/ufoGreen.png');
+    // Kenney UI Pack: Sci-fi (CC0)
+    this.load.image('ui-panel', 'ui/panel.png');
+    this.load.image('ui-panel-notch', 'ui/panel_notch.png');
+    this.load.image('ui-button', 'ui/button.png');
+    // Music is streamed by src/music.js, not loaded here.
     const files = new Set(Object.values(SOUNDS).flat());
     for (const f of files) this.load.audio(f, `audio/${f}.ogg`);
   }

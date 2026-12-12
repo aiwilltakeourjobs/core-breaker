@@ -5,7 +5,8 @@ import { CFG, ZONES, RARE_MULT, fx, zoneAt, zoneIndex, isSealRow, blockHp, oreVa
 import { getSave, writeSave, addGems } from '../save.js';
 import { fmt } from '../format.js';
 import { play, drillLoop, stopAll } from '../sfx.js';
-import { text, iconButton, button, toast } from '../ui.js';
+import { text, plate, iconButton, button, toast } from '../ui.js';
+import { playMusic } from '../music.js';
 
 const S_TILE = TILE / 128; // Kenney tiles are 128 px
 const DIRS = { down: [0, 1], left: [-1, 0], right: [1, 0], up: [0, -1] };
@@ -39,6 +40,7 @@ export class MineScene extends Phaser.Scene {
   }
 
   create() {
+    playMusic('music-dig');
     this.S = getSave();
     this.L = this.S.upgrades;
     this.firstRun = this.S.stats.runs === 0;
@@ -397,13 +399,13 @@ export class MineScene extends Phaser.Scene {
   buildHud() {
     const hud = (o) => o.setScrollFactor(0).setDepth(100);
     // left: depth
-    hud(this.add.graphics()).fillStyle(0x0a0f1c, 0.75).fillRoundedRect(12, 12, 196, 150, 14);
+    hud(plate(this, 110, 87, 196, 150, { alpha: 0.85 }));
     hud(text(this, 110, 38, 'DEPTH', 18, C.dim));
     this.depthText = hud(text(this, 110, 78, '0 m', 44, C.text));
     this.bestText = hud(text(this, 110, 116, `Best ${this.S.bestDepth} m`, 18, C.gold));
     this.zoneText = hud(text(this, 110, 142, '', 16, C.cyan));
     // momentum pips (left, below)
-    hud(this.add.graphics()).fillStyle(0x0a0f1c, 0.75).fillRoundedRect(12, 172, 196, 70, 14);
+    hud(plate(this, 110, 207, 196, 70, { alpha: 0.85 }));
     hud(text(this, 110, 192, 'MOMENTUM', 15, C.dim));
     this.pips = [];
     for (let i = 0; i < CFG.momentumPips; i++) {
@@ -412,10 +414,10 @@ export class MineScene extends Phaser.Scene {
     this.odText = hud(text(this, 110, 222, 'OVERDRIVE!', 26, '#ff9f1c')).setVisible(false);
     // right: gems + fuel
     const rx = WIDTH - 110;
-    hud(this.add.graphics()).fillStyle(0x0a0f1c, 0.75).fillRoundedRect(WIDTH - 208, 12, 196, 70, 14);
+    hud(plate(this, WIDTH - 110, 47, 196, 70, { alpha: 0.85 }));
     this.gemIcon = hud(this.add.image(WIDTH - 180, 47, 'gem-ui').setScale(0.9));
     this.gemText = hud(text(this, rx + 14, 47, '0', 34, C.cyan));
-    hud(this.add.graphics()).fillStyle(0x0a0f1c, 0.75).fillRoundedRect(WIDTH - 208, 92, 196, 330, 14);
+    hud(plate(this, WIDTH - 110, 257, 196, 330, { alpha: 0.85 }));
     hud(this.add.image(WIDTH - 180, 122, 'fuel-ui').setScale(0.8));
     hud(text(this, rx + 10, 122, 'FUEL', 22, C.dim));
     this.fuelBarBg = hud(this.add.rectangle(rx, 270, 60, 240, 0x1b2a46).setStrokeStyle(3, 0x3b5b8a));
@@ -984,9 +986,8 @@ export class MineScene extends Phaser.Scene {
       play('fanfare');
       cg.happytime();
       const card = this.add.container(WIDTH / 2, -80).setScrollFactor(0).setDepth(150);
-      const bg = this.add.graphics();
-      bg.fillStyle(0x0a0f1c, 0.9).fillRoundedRect(-300, -60, 600, 120, 18).lineStyle(4, z.glow).strokeRoundedRect(-300, -60, 600, 120, 18);
-      card.add([bg, text(this, 0, -22, 'NEW ZONE', 22, C.dim), text(this, 0, 18, z.name, 46, Phaser.Display.Color.IntegerToColor(z.glow).rgba)]);
+      const bg = plate(this, 0, 0, 600, 120, { tint: z.glow, alpha: 1, key: 'ui-panel-notch' });
+      card.add([bg, plate(this, 0, 0, 584, 104, { tint: 0x0d1424, alpha: 0.95 }), text(this, 0, -22, 'NEW ZONE', 22, C.dim), text(this, 0, 18, z.name, 46, Phaser.Display.Color.IntegerToColor(z.glow).rgba)]);
       this.tweens.add({ targets: card, y: 150, duration: 450, ease: 'Back.out' });
       this.tweens.add({ targets: card, y: -100, delay: 2200, duration: 400, ease: 'Back.in', onComplete: () => card.destroy() });
       if (zi === 1) toast(this, 'Crystals of one colour shatter together!', { y: 260, color: C.cyan, hold: 2600 });

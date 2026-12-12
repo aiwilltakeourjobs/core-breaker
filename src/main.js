@@ -13,6 +13,7 @@ import cg from '@cg';
 import { GAME_ID, WIDTH, HEIGHT } from './config.js';
 import { initSound } from './sound.js';
 import { initSfx } from './sfx.js';
+import { initMusic, musicState } from './music.js';
 import { getSave, writeSave } from './save.js';
 import { BootScene } from './scenes/Boot.js';
 import { PreloadScene } from './scenes/Preload.js';
@@ -24,7 +25,8 @@ import './style.css';
 
 async function boot() {
   await cg.init({ gameId: GAME_ID }); // never throws; falls back when the SDK is unavailable
-  getSave();
+  const S = getSave();
+  await loadFont();
 
   const game = new Phaser.Game({
     type: Phaser.AUTO, // WebGL, Canvas fallback
@@ -43,13 +45,26 @@ async function boot() {
   });
   initSound(game);
   initSfx(game);
+  initMusic(game, S.settings.music !== false);
 
   // lastSeen powers offline earnings: save when the tab is hidden or closed.
   document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && writeSave());
   window.addEventListener('pagehide', () => writeSave());
 
-  if (cg.env !== 'crazygames') window.cgDebug = { cg, game };
+  if (cg.env !== 'crazygames') window.cgDebug = { cg, game, musicState };
   cg.hasAdblock().then((blocked) => blocked && console.info('Adblock detected; the game keeps working without ads.'));
+}
+
+// Lilita One (SIL OFL 1.1), bundled in public/assets/fonts. Phaser draws text on a canvas,
+// so the font must be loaded before the first Text is created. Never waits more than 2.5 s.
+async function loadFont() {
+  if (!window.FontFace || !document.fonts) return;
+  try {
+    const face = new FontFace('Lilita One', 'url(assets/fonts/LilitaOne-Regular.ttf)');
+    await Promise.race([face.load().then((f) => document.fonts.add(f)), new Promise((r) => setTimeout(r, 2500))]);
+  } catch {
+    // fall back to the system fonts in FONT
+  }
 }
 
 boot();

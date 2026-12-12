@@ -5,7 +5,8 @@ import { UPGRADES, cost, fx, droneShare } from '../data/balance.js';
 import { getSave, writeSave, takeOffline, dailyState, claimDaily, addGems } from '../save.js';
 import { fmt, fmtTime } from '../format.js';
 import { play } from '../sfx.js';
-import { text, panel, button, iconButton, soundToggle, toast } from '../ui.js';
+import { text, panel, plate, button, iconButton, soundToggle, toast } from '../ui.js';
+import { playMusic, setMusicEnabled } from '../music.js';
 import { iconKey } from '../textures.js';
 
 const GROUND_Y = 470;
@@ -31,6 +32,7 @@ export class BaseScene extends Phaser.Scene {
   create() {
     cg.gameplayStop();
     cg.clearContext();
+    playMusic('music-surface');
     this.S = getSave();
     this.busy = false;
     this.popup = null;
@@ -91,11 +93,11 @@ export class BaseScene extends Phaser.Scene {
   drawHud() {
     const S = this.S;
     // gems
-    this.add.graphics().fillStyle(0x0a0f1c, 0.8).fillRoundedRect(16, 16, 300, 70, 14);
+    plate(this, 166, 51, 300, 70);
     this.gemIcon = this.add.image(50, 51, 'gem-ui');
     this.gemText = text(this, 180, 51, fmt(S.gems), 40, C.cyan);
     // best depth
-    this.add.graphics().fillStyle(0x0a0f1c, 0.8).fillRoundedRect(16, 94, 300, 44, 12);
+    plate(this, 166, 116, 300, 44);
     text(this, 166, 116, `Best depth  ${S.bestDepth} m`, 22, C.gold);
     // title (working title) on the first visits
     if (S.stats.runs < 3) {
@@ -188,8 +190,7 @@ export class BaseScene extends Phaser.Scene {
     }
     if (nextLocked) {
       const c = this.add.container(LIST_X + SHOP_W / 2, y + CARD_H / 2);
-      const g = this.add.graphics();
-      g.fillStyle(0x0a0f1c, 0.6).fillRoundedRect(-SHOP_W / 2 + 10, -CARD_H / 2, SHOP_W - 20, CARD_H, 12);
+      const g = plate(this, 0, 0, SHOP_W - 20, CARD_H, { tint: 0x121a2e, alpha: 0.8 });
       c.add([g, text(this, 0, 0, `🔒  New upgrade at ${nextLocked.unlock} m`, 22, C.dim)]);
       this.cards.push(c);
       y += CARD_H + 8;
@@ -229,12 +230,10 @@ export class BaseScene extends Phaser.Scene {
     const price = cost(u, lvl);
     const can = !maxed && S.gems >= price;
     const c = this.add.container(LIST_X + SHOP_W / 2, y + CARD_H / 2);
-    const g = this.add.graphics();
-    g.fillStyle(can ? 0x1f3354 : 0x16223a).fillRoundedRect(-SHOP_W / 2 + 10, -CARD_H / 2, SHOP_W - 20, CARD_H, 12);
-    if (can) g.lineStyle(2, 0xffc83d, 0.7).strokeRoundedRect(-SHOP_W / 2 + 10, -CARD_H / 2, SHOP_W - 20, CARD_H, 12);
-    c.add(g);
+    c.add(plate(this, 0, 0, SHOP_W - 20, CARD_H, { tint: can ? 0x34507f : 0x1b2740, alpha: 1 }));
+    if (can) c.add(this.add.graphics().lineStyle(2, 0xffc83d, 0.8).strokeRoundedRect(-SHOP_W / 2 + 11, -CARD_H / 2 + 1, SHOP_W - 22, CARD_H - 2, 10));
     const ix = -SHOP_W / 2 + 54;
-    c.add(this.add.graphics().fillStyle(0x0a0f1c, 0.6).fillRoundedRect(ix - 32, -32, 64, 64, 10));
+    c.add(plate(this, ix, 0, 64, 64, { tint: 0x0f1628, alpha: 0.85, key: 'ui-panel-notch' }));
     let key = iconKey(u.id);
     if (u.id === 'drill') key = ['pick_bronze', 'pick_iron', 'pick_silver', 'pick_gold', 'pick_diamond'][Math.min(4, Math.floor(lvl / 10))];
     c.add(this.add.image(ix, 0, key).setDisplaySize(52, 52));
@@ -416,46 +415,59 @@ export class BaseScene extends Phaser.Scene {
 
   openSettings() {
     const S = this.S;
-    this.modal(520, 440, (box, close) => {
-      box.add(text(this, 0, -175, 'Settings', 36, C.text));
+    this.modal(520, 510, (box, close) => {
+      box.add(text(this, 0, -210, 'Settings', 36, C.text));
+      const musicLabel = () => `Music: ${S.settings.music !== false ? 'On' : 'Off'}`;
+      const musicBtn = button(this, 0, -140, musicLabel(), () => {
+        S.settings.music = S.settings.music === false;
+        setMusicEnabled(S.settings.music);
+        musicBtn.setLabel(musicLabel());
+        writeSave();
+      }, { width: 380, height: 60, size: 24, color: 0x2a3b5c, textColor: '#e8f0ff' });
+      box.add(musicBtn);
       const shakeLabel = () => `Screen shake: ${['Off', '50%', '100%'][Math.round((S.settings.shake ?? 1) * 2)]}`;
-      const shakeBtn = button(this, 0, -95, shakeLabel(), () => {
+      const shakeBtn = button(this, 0, -70, shakeLabel(), () => {
         const v = Math.round((S.settings.shake ?? 1) * 2);
         S.settings.shake = ((v + 1) % 3) / 2;
         shakeBtn.setLabel(shakeLabel());
         writeSave();
       }, { width: 380, height: 60, size: 24, color: 0x2a3b5c, textColor: '#e8f0ff' });
       const flashLabel = () => `Flashes: ${S.settings.flashes !== false ? 'On' : 'Off'}`;
-      const flashBtn = button(this, 0, -20, flashLabel(), () => {
+      const flashBtn = button(this, 0, 0, flashLabel(), () => {
         S.settings.flashes = S.settings.flashes === false;
         flashBtn.setLabel(flashLabel());
         writeSave();
       }, { width: 380, height: 60, size: 24, color: 0x2a3b5c, textColor: '#e8f0ff' });
       box.add([shakeBtn, flashBtn]);
-      box.add(button(this, 0, 55, 'Credits', () => {
+      box.add(button(this, 0, 70, 'Credits', () => {
         close();
         this.time.delayedCall(200, () => this.openCredits());
       }, { width: 380, height: 60, size: 24, color: 0x2a3b5c, textColor: '#e8f0ff' }));
-      box.add(text(this, 0, 115, `Runs ${S.stats.runs} · Blocks ${fmt(S.stats.blocks)} · Lifetime ${fmt(S.lifetimeGems)} gems`, 16, C.dim));
-      box.add(button(this, 0, 170, 'Close', close, { width: 220, height: 60 }));
+      box.add(text(this, 0, 130, `Runs ${S.stats.runs} · Blocks ${fmt(S.stats.blocks)} · Lifetime ${fmt(S.lifetimeGems)} gems`, 16, C.dim));
+      box.add(button(this, 0, 195, 'Close', close, { width: 220, height: 60 }));
     });
   }
 
   openCredits() {
-    this.modal(760, 520, (box, close) => {
-      box.add(text(this, 0, -215, 'Credits', 36, C.text));
+    this.modal(900, 620, (box, close) => {
+      box.add(text(this, 0, -262, 'Credits', 36, C.text));
       const lines = [
         'Game design & code: aiwilltakeourjobs',
         '',
-        'Art and sound by Kenney (kenney.nl), CC0:',
-        'Voxel Pack, Particle Pack, Smoke Particles, Space Shooter Remastered,',
-        'Game Icons, Impact Sounds, Interface Sounds, Digital Audio, Sci-fi Sounds',
-        'Drill pod, upgrade icons, drill hum and extra effects: made in code',
+        'Music by Kevin MacLeod (incompetech.com)',
+        '"Funk Game Loop" and "Mining by Moonlight"',
+        'Licensed under Creative Commons: By Attribution 4.0',
+        'creativecommons.org/licenses/by/4.0/',
         '',
-        'Thanks for playing!',
+        'Art, UI and sound by Kenney (kenney.nl), CC0:',
+        'Voxel Pack, Particle Pack, Smoke Particles, Space Shooter Remastered, UI Pack: Sci-fi,',
+        'Game Icons, Impact Sounds, Interface Sounds, Digital Audio, Sci-fi Sounds',
+        '',
+        'Font: Lilita One by Juan Montoreano, SIL Open Font License 1.1',
+        'Drill pod, upgrade icons and drill hum: made in code',
       ];
-      box.add(text(this, 0, -10, lines.join('\n'), 20, C.text, { lineSpacing: 10, strokeThickness: 0 }));
-      box.add(button(this, 0, 200, 'Close', close, { width: 220, height: 60 }));
+      box.add(text(this, 0, -20, lines.join('\n'), 19, C.text, { lineSpacing: 8, strokeThickness: 0 }));
+      box.add(button(this, 0, 250, 'Close', close, { width: 220, height: 60 }));
     });
   }
 

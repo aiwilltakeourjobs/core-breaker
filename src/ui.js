@@ -1,4 +1,5 @@
-// Small UI helpers built from plain Phaser objects (flat sci-fi panels).
+// Small UI helpers. Panels and buttons are nine-slices of Kenney "UI Pack: Sci-fi" (CC0)
+// sprites, tinted to the game's palette.
 import Phaser from 'phaser';
 import { FONT, C } from './config.js';
 import { isMuted, isSiteMuted, toggleSound } from './sound.js';
@@ -19,26 +20,25 @@ export function text(scene, x, y, str, size = 28, color = C.text, style = {}) {
     .setResolution(Math.min(2, window.devicePixelRatio || 1));
 }
 
-/** A rounded panel drawn into a Graphics object. */
-export function panel(scene, x, y, w, h, { fill = C.panel, alpha = 0.94, edge = C.edge, radius = 14 } = {}) {
-  const g = scene.add.graphics({ x, y });
-  g.fillStyle(0x000000, 0.35).fillRoundedRect(-w / 2 + 4, -h / 2 + 6, w, h, radius);
-  g.fillStyle(fill, alpha).fillRoundedRect(-w / 2, -h / 2, w, h, radius);
-  g.lineStyle(3, edge, 0.9).strokeRoundedRect(-w / 2, -h / 2, w, h, radius);
-  return g;
+/** A tinted sci-fi plate (screwed corners), centred on x, y. */
+export function plate(scene, x, y, w, h, { tint = 0x1a2540, alpha = 0.92, key = 'ui-panel' } = {}) {
+  return scene.add.nineslice(x, y, key, undefined, w, h, 18, 18, 18, 18).setTint(tint).setAlpha(alpha);
+}
+
+/** A big panel with a drop shadow (modals, shop). */
+export function panel(scene, x, y, w, h, { tint = 0x24324f, alpha = 0.97 } = {}) {
+  const c = scene.add.container(x, y);
+  c.add(scene.add.nineslice(5, 8, 'ui-panel', undefined, w, h, 18, 18, 18, 18).setTint(0x000000).setAlpha(0.35));
+  c.add(scene.add.nineslice(0, 0, 'ui-panel', undefined, w, h, 18, 18, 18, 18).setTint(tint).setAlpha(alpha));
+  return c;
 }
 
 /** A chunky button. Returns a Container with setEnabled(bool), setLabel(str), pulse(on). */
 export function button(scene, x, y, label, onClick, { width = 300, height = 72, color = C.accent, size = 30, textColor = '#1a1206', icon } = {}) {
   const c = scene.add.container(x, y);
-  const g = scene.add.graphics();
-  const draw = (col) => {
-    g.clear();
-    g.fillStyle(0x000000, 0.35).fillRoundedRect(-width / 2 + 3, -height / 2 + 6, width, height, 14);
-    g.fillStyle(Phaser.Display.Color.IntegerToColor(col).darken(25).color).fillRoundedRect(-width / 2, -height / 2, width, height, 14);
-    g.fillStyle(col).fillRoundedRect(-width / 2, -height / 2, width, height - 6, 14);
-    g.fillStyle(0xffffff, 0.18).fillRoundedRect(-width / 2 + 6, -height / 2 + 4, width - 12, (height - 6) / 2.4, 10);
-  };
+  // Kenney button_rectangle_depth: a light face with a darker 'depth' lip, tinted to the colour.
+  const g = scene.add.nineslice(0, 0, 'ui-button', undefined, width, height, 16, 16, 14, 18);
+  const draw = (col) => g.setTint(Phaser.Display.Color.IntegerToColor(col).lighten(8).color);
   draw(color);
   const t = scene.add
     .text(icon ? 18 : 0, -3, label, { fontFamily: FONT, fontSize: `${size}px`, color: textColor, align: 'center' })
