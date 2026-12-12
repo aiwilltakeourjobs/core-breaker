@@ -1,15 +1,34 @@
 // Per-game settings.
-// Two layouts: landscape 1280×720 and portrait 720×1280, picked from the viewport's
-// aspect ratio (not from touch support). See main.js for the live switch.
-export const LANDSCAPE = { width: 1280, height: 720 };
-export const PORTRAIT = { width: 720, height: 1280 };
-export const isPortraitView = () => window.innerHeight > window.innerWidth;
-/** Portrait is 720 wide; its height follows the screen's shape (tall phones get more shaft). */
-export function viewSize() {
-  if (!isPortraitView()) return { ...LANDSCAPE };
-  const h = Math.round((720 * window.innerHeight) / Math.max(1, window.innerWidth));
-  return { width: 720, height: Math.max(1100, Math.min(1600, h)) };
+// Responsive game size. The logical size follows the device: about 1.5 game px per
+// CSS px, with the short side between 480 and 720. So every phone gets the same
+// density (text and buttons stay readable and tappable), tablets and desktops get
+// 720 on the short side (desktop 16:9 is exactly 1280×720), and the long side
+// follows the screen's shape, so there are no black bars. Portrait vs landscape
+// comes from the aspect ratio, never from touch support. Scenes lay out from
+// this.scale.width/height and rebuild on the 'relayout' event (see main.js).
+export const view = { css: 1 }; // CSS px per game px, kept current by main.js
+
+/** Size of the game's parent box (the safe area, see style.css) in CSS px. */
+export function parentSize() {
+  const el = document.getElementById('game');
+  return { w: el?.clientWidth || window.innerWidth, h: el?.clientHeight || window.innerHeight };
 }
+
+export function viewSize({ w, h } = parentSize()) {
+  const portrait = h > w;
+  const short = Math.max(1, portrait ? w : h);
+  const long = Math.max(1, portrait ? h : w);
+  const S = Math.min(720, Math.max(480, Math.round(short * 1.5)));
+  const L = Math.round(Math.min(S * 2.4, Math.max(S * 1.25, (long * S) / short)));
+  const width = portrait ? S : L;
+  const height = portrait ? L : S;
+  return { width, height, css: Math.min(w / width, h / height) };
+}
+
+/** Smallest touch target, in game px (46 CSS px; guidelines say at least 44). */
+export const tapSize = () => Math.ceil(46 / view.css);
+/** Smallest font size, in game px (about 11 CSS px on a phone). */
+export const MIN_FONT = 17;
 
 export const GAME_ID = 'core-breaker'; // internal id (the game's old working title); keep it so saves survive. Namespaces the localStorage fallback so games on one origin don't share saves
 export const WIDTH = 1280; // logical 16:9 resolution; the Scale manager letterboxes it to any screen

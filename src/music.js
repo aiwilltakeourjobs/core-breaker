@@ -15,17 +15,20 @@ const TRACKS = {
 let game = null;
 let enabled = true;
 let wanted = null;
-let current = null; // { key, el, gain }
+let current = null; // { key, el, gain, volume }
+let hiddenPause = false;
+const cache = {}; // one <audio> element (and WebAudio source) per track, reused across scenes
 
 export function initMusic(g, on = true) {
   game = g;
   enabled = on;
   // Autoplay rules: retry on the first gesture if play() was refused.
-  const kick = () => current && current.el.paused && current.el.play().catch(() => {});
+  const kick = () => current && !hiddenPause && current.el.paused && current.el.play().catch(() => {});
   for (const ev of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(ev, kick, { passive: true });
 }
 
-function makeTrack(key) {
+function getTrack(key) {
+  if (cache[key]) return cache[key];
   const t = TRACKS[key];
   const el = new Audio(t.url);
   el.loop = true;
@@ -36,14 +39,15 @@ function makeTrack(key) {
     try {
       gain = ctx.createGain();
       gain.gain.value = 0;
-      ctx.createMediaElementSource(el).connect(gain);
+      ctx.createMediaElementSource(el).connect(gain); // allowed once per element, hence the cache
       gain.connect(game.sound.destination);
     } catch {
       gain = null;
     }
   }
   if (!gain) el.volume = 0; // HTML5 audio fallback
-  return { key, el, gain, volume: t.volume };
+  cache[key] = { key, el, gain, volume: t.volume, stopTimer: 0 };
+  return cache[key];
 }
 
 function fadeTo(track, to, ms) {
@@ -67,12 +71,8 @@ function fadeTo(track, to, ms) {
 
 function stop(track, ms) {
   fadeTo(track, 0, ms);
-  setTimeout(() => {
-    track.el.pause();
-    track.el.removeAttribute('src');
-    track.el.load();
-    track.gain?.disconnect();
-  }, ms + 50);
+  clearTimeout(track.stopTimer);
+  track.stopTimer = setTimeout(() => track !== current && track.el.pause(), ms + 50);
 }
 
 /** Ask for a track; cross-fades from whatever is playing. */
@@ -81,8 +81,9 @@ export function playMusic(key) {
   if (!game || !enabled || !TRACKS[key]) return;
   if (current && current.key === key) return;
   if (current) stop(current, 600);
-  current = makeTrack(key);
-  current.el.play().catch(() => {}); // refused before the first gesture; retried in initMusic
+  current = getTrack(key);
+  clearTimeout(current.stopTimer);
+  if (!hiddenPause) current.el.play().catch(() => {}); // refused before the first gesture; retried in initMusic
   fadeTo(current, current.volume, 900);
 }
 
@@ -96,6 +97,23 @@ export function setMusicEnabled(on) {
   }
 }
 
-/** For debugging: what is playing. */
+/** Pause the element while the tab is hidden (the WebAudio context is suspended too). */
+export function pauseMusic(paused) {
+  hiddenPause = paused;
+  if (!current) return;
+  if (paused) current.el.pause();
+  else current.el.play().catch(() => {});
+}
+
+/** For debugging: what is playing. `gain` is the fade node; muting happens after it, in Phaser's master node. */
 export const musicState = () =>
-  current ? { key: current.key, paused: current.el.paused, time: current.el.currentTime, gain: current.gain?.gain.value ?? current.el.volume } : null;
+  current
+    ? {
+        key: current.key,
+        paused: current.el.paused,
+        time: current.el.currentTime,
+        gain: current.gain?.gain.value ?? current.el.volume,
+        muted: !!game?.sound.mute,
+        context: game?.sound.context?.state ?? 'none',
+      }
+    : null;

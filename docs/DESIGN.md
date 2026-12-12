@@ -8,7 +8,7 @@
 |---|---|
 | Genre | 2D dig-down incremental (active runs plus light idle) |
 | Platform | CrazyGames, HTML5 (Phaser), desktop and mobile web |
-| Aspect | 16:9 landscape, base resolution 1280×720, `Scale.FIT` (works from 800×450 to 4K) |
+| Aspect | Responsive, both orientations. The logical size follows the screen: about 1.5 game px per CSS px, short side 480–720 (desktop 16:9 = 1280×720), long side matches the screen's shape. Portrait vs landscape comes from the aspect ratio. Text ≥ 17 game px (~11 CSS px on phones), buttons ≥ 46 CSS px, inside the safe area. Rotating re-lays out in place (a run keeps its state). See `src/config.js`. |
 | Inputs | Mouse, keyboard, touch (all three fully supported, no gamepad needed) |
 | Session target | 10+ minutes for the first session; 3–5 minute return visits for offline and daily rewards |
 | Rating | PEGI 12 compatible: no blood, no creatures harmed, no gambling mechanics (the daily crate has a fixed, visible reward) |

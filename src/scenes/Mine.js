@@ -1,13 +1,15 @@
 import Phaser from 'phaser';
 import cg from '@cg';
-import { TILE, COLS, SHAFT_X, SURFACE_Y, C } from '../config.js';
+import { TILE, COLS, SHAFT_X, SURFACE_Y, C, tapSize } from '../config.js';
 
-const WORLD_W = SHAFT_X * 2 + COLS * TILE; // 1280: the world is as wide as the landscape screen
+const WORLD_W = SHAFT_X * 2 + COLS * TILE; // 1280: the world is as wide as the desktop screen
+const HUD_COL = 224; // landscape: the HUD column on each side of the play area
+const SIDE_TILES = 8; // wall tiles drawn beside the shaft (enough for a 2.4:1 screen)
 import { CFG, ZONES, RARE_MULT, fx, zoneAt, zoneIndex, isSealRow, blockHp, oreValue } from '../data/balance.js';
 import { getSave, writeSave, addGems } from '../save.js';
 import { fmt } from '../format.js';
 import { play, drillLoop, stopAll } from '../sfx.js';
-import { text, plate, iconButton, button, toast } from '../ui.js';
+import { text, plate, iconButton, button, toast, fit } from '../ui.js';
 import { playMusic } from '../music.js';
 
 const S_TILE = TILE / 128; // Kenney tiles are 128 px
@@ -48,6 +50,8 @@ export class MineScene extends Phaser.Scene {
     this.firstRun = this.S.stats.runs === 0;
     this.seed = (this.S.seed ^ Math.imul(this.S.stats.runs + 1, 0x9e3779b1)) >>> 0;
     this.rows = new Map();
+    this.broken = new Set(); // cells dug out this run (r * COLS + c): rows rebuilt from the seed keep them open
+    this.sealHit = new Set(); // seal rows already broken through (the effect plays once per row)
     this.gems = [];
     this.liquids = [];
     this.runGems = 0;
@@ -119,7 +123,8 @@ export class MineScene extends Phaser.Scene {
       cg.gameplayStop();
       drillLoop(false);
     });
-    this.events.on('resume', () => cg.gameplayStart());
+    // not after Pause → Recall: the queued resume arrives after endRun's gameplayStop
+    this.events.on('resume', () => !this.over && cg.gameplayStart());
     this.events.once('shutdown', () => {
       this.events.off('pause');
       this.events.off('resume');
@@ -157,11 +162,16 @@ export class MineScene extends Phaser.Scene {
     return Math.max(0, this.pod.y - this.H * (this.portrait ? 0.34 : 0.38));
   }
   camTargetX() {
-    // landscape shows the whole 13-column field; portrait (720 wide) follows the pod sideways
-    if (this.W >= WORLD_W) return (WORLD_W - this.W) / 2;
-    const lo = SHAFT_X - 24;
-    const hi = SHAFT_X + COLS * TILE + 24 - this.W;
-    return Phaser.Math.Clamp(this.pod.x - this.W / 2, lo, hi);
+    // The play area is the screen minus the landscape HUD columns. If the 13-column field
+    // fits, it is centred in it; if not (phones, tablets), the camera follows the pod
+    // sideways and stops where the field's edge meets the HUD.
+    const winL = this.portrait ? 0 : HUD_COL;
+    const winR = this.W - winL;
+    const pad = this.portrait ? 24 : 0;
+    const lo = SHAFT_X - pad - winL;
+    const hi = SHAFT_X + COLS * TILE + pad - winR;
+    if (lo >= hi) return (lo + hi) / 2;
+    return Phaser.Math.Clamp(this.pod.x - (winL + winR) / 2, lo, hi);
   }
 
   relayout() {
@@ -174,8 +184,9 @@ export class MineScene extends Phaser.Scene {
     cam.scrollX = this.camTargetX();
     cam.scrollY = this.camTarget();
     this.ensureRows();
+    if (this.zoneShown >= 0) fit(this.zoneText.setText(ZONES[this.zoneShown].name), this.hudTextW);
     // show the run's final state if it is over (Results / winch)
-    if (this.over && this.finalDepth != null) this.depthText.setText(`${this.finalDepth} m`);
+    if (this.over && this.finalDepth != null) fit(this.depthText.setText(`${this.finalDepth} m`), this.hudTextW);
   }
   depthOf(r) {
     return r + 1;
@@ -247,7 +258,11 @@ export class MineScene extends Phaser.Scene {
         if ((d === 3 && c === START_COL + 1) || (d === 6 && c === START_COL - 1) || (d === 10 && c === START_COL + 1)) kind = 'ore';
         if (d === 9 && c === START_COL) kind = 'fuel';
       }
-      row[c] = this.makeCell(kind, c, r, d, z, R);
+      row[c] = this.makeCell(kind, c, r, d, z, R); // always made, so the seed's random sequence stays the same
+      if (this.broken.has(r * COLS + c)) {
+        this.destroyCell(row[c]);
+        row[c] = null;
+      }
     }
     this.rows.set(r, row);
   }
@@ -325,8 +340,8 @@ export class MineScene extends Phaser.Scene {
     this.bg = this.add.graphics().setScrollFactor(0).setDepth(0);
     // Sky, clouds and the drill rig above the surface (world space).
     this.sky = this.add.graphics().setDepth(1);
-    this.sky.fillGradientStyle(0x4fa8ff, 0x4fa8ff, 0xaee3ff, 0xaee3ff, 1).fillRect(0, -400, WORLD_W, SURFACE_Y + 400);
-    for (let i = 0; i < 5; i++) {
+    this.sky.fillGradientStyle(0x4fa8ff, 0x4fa8ff, 0xaee3ff, 0xaee3ff, 1).fillRect(-1000, -400, WORLD_W + 2000, SURFACE_Y + 400);
+    for (let i = -1; i < 6; i++) {
       const cl = this.add.image(120 + i * 270, 60 + (i % 2) * 70, 'clouds').setDepth(2).setAlpha(0.9).setScale(1.2 + (i % 3) * 0.3);
       this.tweens.add({ targets: cl, x: cl.x + 40, duration: 6000 + i * 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     }
@@ -343,7 +358,7 @@ export class MineScene extends Phaser.Scene {
     this.winchY = SURFACE_Y - 168;
     // grass edge on the side walls at the surface
     for (const side of [0, 1]) {
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < SIDE_TILES; i++) {
         const x = side ? SHAFT_X + COLS * TILE + i * TILE + TILE / 2 : SHAFT_X - (i + 0.5) * TILE;
         this.add.image(x, SURFACE_Y + TILE / 2, 'dirt_grass').setScale(S_TILE).setDepth(9);
       }
@@ -354,7 +369,7 @@ export class MineScene extends Phaser.Scene {
     this.wallImgs = [];
     const rowsVisible = Math.ceil(1600 / TILE) + 2; // tall enough for portrait
     for (let r = 0; r < rowsVisible; r++) {
-      for (let i = 0; i < 4; i++) {
+      for (let i = 0; i < SIDE_TILES; i++) {
         const l = this.add.image(SHAFT_X - (i + 0.5) * TILE, r * TILE + TILE / 2, 'rock').setScale(S_TILE);
         const rr = this.add.image(SHAFT_X + COLS * TILE + (i + 0.5) * TILE, r * TILE + TILE / 2, 'rock').setScale(S_TILE);
         this.wallsL.add(l);
@@ -366,7 +381,7 @@ export class MineScene extends Phaser.Scene {
     // (world x, screen y: they scroll sideways with the portrait camera)
     this.edges = this.add.graphics().setScrollFactor(1, 0).setDepth(9);
     this.edges.fillStyle(0x000000, 0.35).fillRect(SHAFT_X - 10, 0, 10, 1600).fillRect(SHAFT_X + COLS * TILE, 0, 10, 1600);
-    this.edges.fillStyle(0x000000, 0.25).fillRect(-200, 0, SHAFT_X - 10 + 200, 1600).fillRect(SHAFT_X + COLS * TILE + 10, 0, WORLD_W, 1600);
+    this.edges.fillStyle(0x000000, 0.25).fillRect(-1000, 0, SHAFT_X - 10 + 1000, 1600).fillRect(SHAFT_X + COLS * TILE + 10, 0, WORLD_W + 1000, 1600);
     // darkness and the pod's headlamp
     this.vignette = this.add.image(this.W / 2, this.H / 2, 'vignette').setDisplaySize(this.W, this.H).setScrollFactor(0).setDepth(40).setAlpha(0);
     this.cable = this.add.graphics().setDepth(19);
@@ -411,7 +426,7 @@ export class MineScene extends Phaser.Scene {
     }).setDepth(37);
     // ambient zone particles (screen space)
     this.fxAmbient = this.add.particles(0, 0, 'px', {
-      x: { min: 0, max: 1280 }, y: { min: 0, max: 1600 }, lifespan: 4000, speedY: { min: -20, max: 20 }, speedX: { min: -15, max: 15 },
+      x: { min: 0, max: 1800 }, y: { min: 0, max: 1600 }, lifespan: 4000, speedY: { min: -20, max: 20 }, speedX: { min: -15, max: 15 },
       scale: { start: 1, end: 0.3 }, alpha: { start: 0, end: 0.8, ease: 'Sine.inOut' }, frequency: 120, blendMode: 'ADD', tint: tintOp,
     }).setScrollFactor(0).setDepth(38);
     this.fxAmbient.stop();
@@ -439,7 +454,11 @@ export class MineScene extends Phaser.Scene {
   buildHud() {
     this.hudObjs = [];
     const hud = (o) => {
-      o.setScrollFactor(0).setDepth(100);
+      // The children too: Phaser hit-tests a container's child with the child's own scroll
+      // factor, so without this the HUD buttons stop taking taps once the camera scrolls.
+      const fix = (x) => (x.setScrollFactor?.(0), x.list?.forEach(fix));
+      fix(o);
+      o.setDepth(100);
       this.hudObjs.push(o);
       return o;
     };
@@ -450,79 +469,107 @@ export class MineScene extends Phaser.Scene {
     this.updateHud(true);
   }
 
+  // Landscape: a HUD column on each side of the play area (see camTargetX). Fits any height
+  // from 480 (phones) to 720; buttons are at least a fingertip (tapSize) tall.
   buildHudLandscape(hud) {
-    const WIDTH = this.W;
-    const HEIGHT = this.H;
+    const W = this.W;
+    const H = this.H;
+    const pw = HUD_COL - 24;
+    const lx = HUD_COL / 2;
+    const rx = W - HUD_COL / 2;
+    const bh = Math.max(64, tapSize());
+    this.hudTextW = pw - 16;
+    this.gemTextW = pw - 70;
     // left: depth
-    hud(plate(this, 110, 87, 196, 150, { alpha: 0.85 }));
-    hud(text(this, 110, 38, 'DEPTH', 18, C.dim));
-    this.depthText = hud(text(this, 110, 78, '0 m', 44, C.text));
-    this.bestText = hud(text(this, 110, 116, `Best ${this.S.bestDepth} m`, 18, C.gold));
-    this.zoneText = hud(text(this, 110, 142, '', 16, C.cyan));
+    hud(plate(this, lx, 87, pw, 150, { alpha: 0.85 }));
+    hud(text(this, lx, 38, 'DEPTH', 18, C.dim));
+    this.depthText = hud(text(this, lx, 78, '0 m', 44, C.text));
+    this.bestText = hud(text(this, lx, 116, `Best ${this.S.bestDepth} m`, 18, C.gold));
+    this.zoneText = hud(text(this, lx, 142, '', 17, C.cyan));
     // momentum pips (left, below)
-    hud(plate(this, 110, 207, 196, 70, { alpha: 0.85 }));
-    hud(text(this, 110, 192, 'MOMENTUM', 15, C.dim));
+    hud(plate(this, lx, 207, pw, 70, { alpha: 0.85 }));
+    hud(text(this, lx, 190, 'MOMENTUM', 17, C.dim));
     this.pips = [];
-    for (let i = 0; i < CFG.momentumPips; i++) {
-      this.pips.push(hud(this.add.rectangle(30 + i * (166 / (CFG.momentumPips - 1)), 222, 11, 20, 0xffc83d).setAlpha(0.18)));
-    }
-    this.odText = hud(text(this, 110, 222, 'OVERDRIVE!', 26, '#ff9f1c')).setVisible(false);
-    // right: gems + fuel
-    const rx = WIDTH - 110;
-    hud(plate(this, WIDTH - 110, 47, 196, 70, { alpha: 0.85 }));
-    this.gemIcon = hud(this.add.image(WIDTH - 180, 47, 'gem-ui').setScale(0.9));
+    const n = CFG.momentumPips;
+    const span = pw - 34;
+    for (let i = 0; i < n; i++) this.pips.push(hud(this.add.rectangle(lx - span / 2 + i * (span / (n - 1)), 222, 11, 20, 0xffc83d).setAlpha(0.18)));
+    this.odText = hud(fit(text(this, lx, 222, 'OVERDRIVE!', 26, '#ff9f1c'), pw - 12)).setVisible(false);
+    // right: gems
+    hud(plate(this, rx, 47, pw, 70, { alpha: 0.85 }));
+    this.gemIcon = hud(this.add.image(rx - pw / 2 + 30, 47, 'gem-ui').setScale(0.9));
     this.gemText = hud(text(this, rx + 14, 47, '0', 34, C.cyan));
-    hud(plate(this, WIDTH - 110, 257, 196, 330, { alpha: 0.85 }));
-    hud(this.add.image(WIDTH - 180, 122, 'fuel-ui').setScale(0.8));
-    hud(text(this, rx + 10, 122, 'FUEL', 22, C.dim));
-    this.fuelBarBg = hud(this.add.rectangle(rx, 270, 60, 240, 0x1b2a46).setStrokeStyle(3, 0x3b5b8a));
-    this.fuelBar = hud(this.add.rectangle(rx, 390, 52, 232, 0x38e07b).setOrigin(0.5, 1));
+    // right: fuel, a vertical gauge filling the space above the buttons
+    const fTop = 92;
+    const fBot = H - 22 - bh;
+    hud(plate(this, rx, (fTop + fBot) / 2, pw, fBot - fTop, { alpha: 0.85 }));
+    hud(this.add.image(rx - 70, fTop + 30, 'fuel-ui').setScale(0.8));
+    hud(text(this, rx + 10, fTop + 30, 'FUEL', 22, C.dim));
+    const barTop = fTop + 64;
+    const barH = Math.min(300, fBot - 18 - barTop);
+    const barMid = barTop + barH / 2;
+    this.fuelBarBg = hud(this.add.rectangle(rx, barMid, 60, barH + 8, 0x1b2a46).setStrokeStyle(3, 0x3b5b8a));
+    this.fuelBar = hud(this.add.rectangle(rx, barMid + barH / 2, 52, barH, 0x38e07b).setOrigin(0.5, 1));
     this.fuelHorizontal = false;
-    // buttons
-    this.pauseBtn = hud(iconButton(this, WIDTH - 50, HEIGHT - 50, 'ui-pause', () => this.pauseGame()));
-    this.recallBtn = hud(button(this, 110, HEIGHT - 56, 'Recall (R)', () => this.endRun('recall'), { width: 190, height: 64, size: 24, color: 0x2a3b5c, textColor: '#e8f0ff' }));
-    this.blastBtn = hud(button(this, WIDTH - 160, HEIGHT - 56, `Blast ×${this.blasts}`, () => this.blast(), { width: 170, height: 64, size: 24, color: 0xe8453c, textColor: '#ffffff' }));
+    // buttons: Recall bottom-left; Blast and Pause side by side bottom-right
+    const by = H - 12 - bh / 2;
+    const ps = Math.max(56, tapSize());
+    this.recallBtn = hud(button(this, lx, by, 'Recall (R)', () => this.endRun('recall'), { width: pw, height: bh, size: 24, color: 0x2a3b5c, textColor: '#e8f0ff' }));
+    this.pauseBtn = hud(iconButton(this, W - 12 - ps / 2, by, 'ui-pause', () => this.pauseGame(), ps));
+    const blastW = pw - ps - 8;
+    this.blastBtn = hud(button(this, W - 12 - ps - 8 - blastW / 2, by, `Blast ×${this.blasts}`, () => this.blast(), { width: blastW, height: bh, size: 22, color: 0xe8453c, textColor: '#ffffff' }));
   }
 
-  // Portrait (720×1280): one compact bar on top, big thumb buttons at the bottom.
-  // 96 game px is about 50 CSS px on a 375 px wide phone.
+  // Portrait: one compact bar on top (depth | gems + momentum | fuel), big thumb buttons
+  // at the bottom. Works from 480 to 720 wide.
   buildHudPortrait(hud) {
     const W = this.W;
     const H = this.H;
+    const m = 12;
+    const pw = Math.min(224, Math.floor((W - 4 * m) / 3));
+    const lx = m + pw / 2;
+    const cx = W / 2;
+    const rx = W - m - pw / 2;
+    this.hudTextW = pw - 16;
+    this.gemTextW = pw - 76;
     // depth (left)
-    hud(plate(this, 124, 74, 224, 124, { alpha: 0.88 }));
-    hud(text(this, 124, 30, 'DEPTH', 17, C.dim));
-    this.depthText = hud(text(this, 124, 66, '0 m', 42, C.text));
-    this.bestText = hud(text(this, 124, 100, `Best ${this.S.bestDepth} m`, 17, C.gold));
-    this.zoneText = hud(text(this, 124, 122, '', 15, C.cyan));
+    hud(plate(this, lx, 74, pw, 124, { alpha: 0.88 }));
+    hud(text(this, lx, 30, 'DEPTH', 17, C.dim));
+    this.depthText = hud(text(this, lx, 66, '0 m', 42, C.text));
+    this.bestText = hud(text(this, lx, 100, `Best ${this.S.bestDepth} m`, 17, C.gold));
+    this.zoneText = hud(text(this, lx, 122, '', 17, C.cyan));
     // gems (middle top) + momentum (middle bottom)
-    hud(plate(this, W / 2, 46, 216, 68, { alpha: 0.88 }));
-    this.gemIcon = hud(this.add.image(W / 2 - 74, 46, 'gem-ui').setScale(0.85));
-    this.gemText = hud(text(this, W / 2 + 16, 46, '0', 32, C.cyan));
-    hud(plate(this, W / 2, 110, 216, 48, { alpha: 0.88 }));
+    hud(plate(this, cx, 46, pw, 68, { alpha: 0.88 }));
+    this.gemIcon = hud(this.add.image(cx - pw / 2 + 32, 46, 'gem-ui').setScale(0.85));
+    this.gemText = hud(text(this, cx + 16, 46, '0', 32, C.cyan));
+    hud(plate(this, cx, 110, pw, 48, { alpha: 0.88 }));
     this.pips = [];
     const n = CFG.momentumPips;
-    for (let i = 0; i < n; i++) {
-      this.pips.push(hud(this.add.rectangle(W / 2 - 88 + i * (176 / (n - 1)), 110, 10, 22, 0xffc83d).setAlpha(0.18)));
-    }
-    this.odText = hud(text(this, W / 2, 110, 'OVERDRIVE!', 24, '#ff9f1c')).setVisible(false);
+    const span = pw - 40;
+    for (let i = 0; i < n; i++) this.pips.push(hud(this.add.rectangle(cx - span / 2 + i * (span / (n - 1)), 110, 10, 22, 0xffc83d).setAlpha(0.18)));
+    this.odText = hud(fit(text(this, cx, 110, 'OVERDRIVE!', 24, '#ff9f1c'), pw - 12)).setVisible(false);
     // fuel (right), a horizontal gauge
-    hud(plate(this, W - 124, 74, 224, 124, { alpha: 0.88 }));
-    hud(this.add.image(W - 196, 40, 'fuel-ui').setScale(0.7));
-    hud(text(this, W - 112, 40, 'FUEL', 22, C.dim));
-    this.fuelBarBg = hud(this.add.rectangle(W - 124, 92, 190, 34, 0x1b2a46).setStrokeStyle(3, 0x3b5b8a));
-    this.fuelBar = hud(this.add.rectangle(W - 124 - 91, 92, 182, 26, 0x38e07b).setOrigin(0, 0.5));
+    hud(plate(this, rx, 74, pw, 124, { alpha: 0.88 }));
+    hud(this.add.image(rx - pw / 2 + 28, 40, 'fuel-ui').setScale(0.7));
+    hud(text(this, rx + 12, 40, 'FUEL', 22, C.dim));
+    const bw = pw - 34;
+    this.fuelBarBg = hud(this.add.rectangle(rx, 92, bw, 34, 0x1b2a46).setStrokeStyle(3, 0x3b5b8a));
+    this.fuelBar = hud(this.add.rectangle(rx - bw / 2 + 4, 92, bw - 8, 26, 0x38e07b).setOrigin(0, 0.5));
     this.fuelHorizontal = true;
-    // thumb buttons
-    this.recallBtn = hud(button(this, 132, H - 80, 'Recall', () => this.endRun('recall'), { width: 224, height: 96, size: 30, color: 0x2a3b5c, textColor: '#e8f0ff' }));
-    this.blastBtn = hud(button(this, W - 262, H - 80, `Blast ×${this.blasts}`, () => this.blast(), { width: 196, height: 96, size: 28, color: 0xe8453c, textColor: '#ffffff' }));
-    this.pauseBtn = hud(iconButton(this, W - 70, H - 80, 'ui-pause', () => this.pauseGame(), 96));
+    // thumb buttons: 96 game px ≈ 64 CSS px on a phone
+    const bh = 96;
+    const by = H - m - bh / 2 - 8;
+    const avail = W - 4 * m - bh;
+    const recallW = Math.round(avail * 0.54);
+    const blastW = avail - recallW;
+    this.recallBtn = hud(button(this, m + recallW / 2, by, 'Recall', () => this.endRun('recall'), { width: recallW, height: bh, size: 30, color: 0x2a3b5c, textColor: '#e8f0ff' }));
+    this.blastBtn = hud(button(this, 2 * m + recallW + blastW / 2, by, `Blast ×${this.blasts}`, () => this.blast(), { width: blastW, height: bh, size: 28, color: 0xe8453c, textColor: '#ffffff' }));
+    this.pauseBtn = hud(iconButton(this, W - m - bh / 2, by, 'ui-pause', () => this.pauseGame(), bh));
   }
 
   buildOverlay() {
     // tutorial hint bubble (world space, follows the pod)
     this.hint = text(this, 0, 0, '', 22, C.text, { backgroundColor: '#0a0f1cdd', padding: { x: 12, y: 8 }, strokeThickness: 0 }).setDepth(90).setVisible(false);
-    this.flash = this.add.rectangle(0, 0, 1280, 1600, 0xffffff).setOrigin(0).setScrollFactor(0).setDepth(200).setAlpha(0);
+    this.flash = this.add.rectangle(0, 0, 1800, 1600, 0xffffff).setOrigin(0).setScrollFactor(0).setDepth(200).setAlpha(0);
   }
 
   buildInput() {
@@ -743,6 +790,7 @@ export class MineScene extends Phaser.Scene {
     const row = this.rows.get(cell.r);
     if (!row || row[cell.c] !== cell) return;
     row[cell.c] = null;
+    this.broken.add(cell.r * COLS + cell.c);
     if (this.drillCell === cell) this.stopDrill();
     const x = this.cellX(cell.c);
     const y = this.cellY(cell.r);
@@ -782,7 +830,11 @@ export class MineScene extends Phaser.Scene {
       this.fxGlow.explode(1, x, y);
       this.fxStars.explode(8, x, y);
       this.fxRing.explode(1, x, y);
-      toast(this, 'LUCKY STRIKE ×3', { y: 200, color: C.gold, size: 24, hold: 700 });
+      // at most one popup a second (a strong Lucky Strike can crit several times a second)
+      if (!(this.clock - this.luckyToastAt < 1)) {
+        this.luckyToastAt = this.clock;
+        toast(this, 'LUCKY STRIKE ×3', { y: this.portrait ? 200 : 120, color: C.gold, size: 24, hold: 700 });
+      }
     }
     if (cell.kind === 'ore' || cell.kind === 'rare') {
       const def = z.blocks[cell.kind];
@@ -803,14 +855,12 @@ export class MineScene extends Phaser.Scene {
       this.tweens.add({ targets: this.fuelBar, scaleX: 1.2, duration: 120, yoyo: true, ease: 'Back.out' });
     }
     if (cell.kind === 'hazard') this.hazardBreak(cell, x, y);
-    if (cell.kind === 'seal' && this.isRowClear(cell.r)) this.sealBroken(cell);
+    if (cell.kind === 'seal' && !this.sealHit.has(cell.r)) {
+      this.sealHit.add(cell.r); // the break-through moment: first hole in each seal row
+      this.sealBroken(cell);
+    }
     if (cell.crystal && !blast) this.resonate(cell);
     if (this.firstRun && this.tutStep < 1 && this.blocksBroken >= 3) this.setTut(1);
-  }
-
-  isRowClear(r) {
-    const row = this.rows.get(r);
-    return row && row.some((c) => !c);
   }
 
   resonate(cell) {
@@ -901,6 +951,7 @@ export class MineScene extends Phaser.Scene {
       if (l.life <= 0) {
         const row = this.rows.get(l.r);
         if (row && row[l.c] === l) row[l.c] = null;
+        this.broken.add(l.r * COLS + l.c);
         this.tweens.add({ targets: [l.img, l.over], alpha: 0, duration: 400, onComplete: () => (l.img.destroy(), l.over.destroy()) });
         this.liquids.splice(i, 1);
       }
@@ -1062,7 +1113,7 @@ export class MineScene extends Phaser.Scene {
   enterZone(zi) {
     this.zoneShown = zi;
     const z = ZONES[zi];
-    this.zoneText.setText(z.name);
+    fit(this.zoneText.setText(z.name), this.hudTextW);
     this.nextTint = z.glow;
     this.fxAmbient.start();
     if (zi + 1 > this.S.zonesSeen) {
@@ -1077,10 +1128,11 @@ export class MineScene extends Phaser.Scene {
       }
       play('fanfare');
       cg.happytime();
+      const cw = Math.min(600, this.W - 24);
       const card = this.add.container(this.W / 2, -80).setScrollFactor(0).setDepth(150);
-      const bg = plate(this, 0, 0, 600, 120, { tint: z.glow, alpha: 1, key: 'ui-panel-notch' });
-      card.add([bg, plate(this, 0, 0, 584, 104, { tint: 0x0d1424, alpha: 0.95 }), text(this, 0, -22, 'NEW ZONE', 22, C.dim), text(this, 0, 18, z.name, 46, Phaser.Display.Color.IntegerToColor(z.glow).rgba)]);
-      this.tweens.add({ targets: card, y: 150, duration: 450, ease: 'Back.out' });
+      const bg = plate(this, 0, 0, cw, 120, { tint: z.glow, alpha: 1, key: 'ui-panel-notch' });
+      card.add([bg, plate(this, 0, 0, cw - 16, 104, { tint: 0x0d1424, alpha: 0.95 }), text(this, 0, -22, 'NEW ZONE', 22, C.dim), fit(text(this, 0, 18, z.name, 46, Phaser.Display.Color.IntegerToColor(z.glow).rgba), cw - 40)]);
+      this.tweens.add({ targets: card, y: this.portrait ? 210 : 150, duration: 450, ease: 'Back.out' });
       this.tweens.add({ targets: card, y: -100, delay: 2200, duration: 400, ease: 'Back.in', onComplete: () => card.destroy() });
       if (zi === 1) toast(this, 'Crystals of one colour shatter together!', { y: 260, color: C.cyan, hold: 2600 });
       if (zi === 2) toast(this, 'Careful: lava pockets burn fuel!', { y: 260, color: '#ff9f6a', hold: 2600 });
@@ -1231,7 +1283,7 @@ export class MineScene extends Phaser.Scene {
     const t = next ? Phaser.Math.Clamp((d - (next.from - 20)) / 20, 0, 1) : 0;
     const top = next ? lerpColor(z.bg[0], next.bg[0], t) : z.bg[0];
     const bot = next ? lerpColor(z.bg[1], next.bg[1], t) : z.bg[1];
-    this.bg.clear().fillGradientStyle(top, top, bot, bot, 1).fillRect(0, 0, 1280, 1600);
+    this.bg.clear().fillGradientStyle(top, top, bot, bot, 1).fillRect(0, 0, 1800, 1600);
     // darkness grows with depth
     const dark = Phaser.Math.Clamp((d - 4) / 30, 0, 1) * (0.55 + zi * 0.06);
     this.vignette.setAlpha(dark);
@@ -1248,13 +1300,13 @@ export class MineScene extends Phaser.Scene {
     const depth = Math.max(0, this.depthOf(this.gy));
     if (force || depth !== this._hudDepth) {
       this._hudDepth = depth;
-      this.depthText.setText(`${depth} m`);
-      if (depth > this.S.bestDepth) this.bestText.setText(`Best ${depth} m ★`);
+      fit(this.depthText.setText(`${depth} m`), this.hudTextW);
+      if (depth > this.S.bestDepth) fit(this.bestText.setText(`Best ${depth} m ★`), this.hudTextW);
     }
     const g = Math.floor(this.runGems);
     if (force || g !== this._hudGems) {
       this._hudGems = g;
-      this.gemText.setText(fmt(this.runGems));
+      fit(this.gemText.setText(fmt(this.runGems)), this.gemTextW);
     }
     const f = Phaser.Math.Clamp(this.fuel / this.tank, 0, 1);
     // never draw an empty bar while there is still fuel (the run ends at FUEL_EMPTY)
@@ -1350,7 +1402,7 @@ export class MineScene extends Phaser.Scene {
     // skippable with a fresh click/key once the ride has started (held keys don't count)
     this.time.delayedCall(600, () => {
       this.input.once('pointerdown', () => this.time.delayedCall(10, done));
-      this.input.keyboard.once('keydown', (e) => !e.repeat && this.time.delayedCall(10, done));
+      this.input.keyboard.on('keydown', (e) => !e.repeat && this.time.delayedCall(10, done));
     });
   }
 }

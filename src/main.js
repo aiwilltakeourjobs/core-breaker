@@ -10,10 +10,10 @@
 
 import Phaser from 'phaser';
 import cg from '@cg';
-import { GAME_ID, viewSize } from './config.js';
+import { GAME_ID, viewSize, view } from './config.js';
 import { initSound } from './sound.js';
 import { initSfx } from './sfx.js';
-import { initMusic, musicState } from './music.js';
+import { initMusic, musicState, pauseMusic } from './music.js';
 import { getSave, writeSave } from './save.js';
 import { BootScene } from './scenes/Boot.js';
 import { PreloadScene } from './scenes/Preload.js';
@@ -33,7 +33,8 @@ async function boot() {
   // import.meta.env.DEV is false in `npm run build`, so the cover scene is not in the upload.
   const capture = import.meta.env.DEV && cg.env !== 'crazygames' && q.get('capture') === 'cover';
   const CoverScene = capture ? (await import('./scenes/Cover.js')).CoverScene : null;
-  const size = capture ? { width: Number(q.get('w')) || 1920, height: Number(q.get('h')) || 1080 } : viewSize();
+  const size = capture ? { width: Number(q.get('w')) || 1920, height: Number(q.get('h')) || 1080, css: 1 } : viewSize();
+  view.css = size.css;
 
   const game = new Phaser.Game({
     type: Phaser.AUTO, // WebGL, Canvas fallback
@@ -42,7 +43,7 @@ async function boot() {
     banner: false,
     disableContextMenu: true,
     scale: {
-      mode: Phaser.Scale.FIT, // letterboxed 16:9 at any window size
+      mode: Phaser.Scale.FIT, // the size already matches the screen's shape, so FIT only scales
       autoCenter: Phaser.Scale.CENTER_BOTH,
       ...size,
     },
@@ -52,25 +53,38 @@ async function boot() {
   });
   initSound(game);
 
-  // Rotate / resize: switch between the landscape and portrait game sizes. Scenes listen
-  // for 'relayout' and rebuild their layout in place (a run keeps all its state).
+  // Rotate / resize: pick the game size for the new screen. Scenes listen for 'relayout'
+  // and rebuild their layout in place (a run keeps all its state).
   let cur = size;
   let resizeTimer = 0;
-  window.addEventListener('resize', () => {
+  const onResize = () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
+      if (capture) return;
       const s = viewSize();
-      if (capture || (s.width === cur.width && Math.abs(s.height - cur.height) < 24)) return;
+      view.css = s.css;
+      if (s.width === cur.width && Math.abs(s.height - cur.height) < 8) return;
       cur = s;
       game.scale.setGameSize(s.width, s.height);
       game.events.emit('relayout', s.height > s.width);
     }, 120);
-  });
+  };
+  window.addEventListener('resize', onResize);
+  window.addEventListener('orientationchange', onResize);
   initSfx(game);
   initMusic(game, S.settings.music !== false);
 
   // lastSeen powers offline earnings: save when the tab is hidden or closed.
-  document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && writeSave());
+  // Also silence a hidden tab: Phaser only suspends audio on window blur.
+  document.addEventListener('visibilitychange', () => {
+    const hidden = document.visibilityState === 'hidden';
+    const ctx = game.sound.context;
+    if (hidden) {
+      writeSave();
+      if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
+    } else if (ctx && ctx.state === 'suspended') ctx.resume().catch(() => {});
+    pauseMusic(hidden);
+  });
   window.addEventListener('pagehide', () => writeSave());
 
   if (cg.env !== 'crazygames') window.cgDebug = { cg, game, musicState };

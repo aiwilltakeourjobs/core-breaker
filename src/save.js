@@ -39,11 +39,14 @@ function migrate(s) {
 
 const num = (v, d = 0) => (Number.isFinite(v) ? v : d);
 
+const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+
 function validate(s) {
   const f = fresh();
   const out = { ...f, ...s };
-  out.gems = Math.max(0, num(out.gems));
-  out.lifetimeGems = Math.max(0, num(out.lifetimeGems));
+  // a bad number (NaN, a string) keeps the best value we can find instead of wiping progress
+  out.gems = Math.max(0, num(Number(out.gems), 0));
+  out.lifetimeGems = Math.max(out.gems, num(Number(out.lifetimeGems), out.gems));
   out.bestDepth = Math.max(0, Math.floor(num(out.bestDepth)));
   out.zonesSeen = Math.min(5, Math.max(1, Math.floor(num(out.zonesSeen, 1))));
   out.incomeRate = Math.max(0, num(out.incomeRate));
@@ -51,11 +54,16 @@ function validate(s) {
   out.upgrades = { ...f.upgrades };
   for (const u of UPGRADES) out.upgrades[u.id] = Math.min(u.max, Math.max(0, Math.floor(num(s.upgrades?.[u.id]))));
   out.recentRuns = Array.isArray(s.recentRuns) ? s.recentRuns.filter((r) => Array.isArray(r) && r.length === 2).slice(-5) : [];
-  out.daily = { ...f.daily, ...(s.daily || {}) };
-  out.ads = { ...f.ads, ...(s.ads || {}) };
-  out.stats = { ...f.stats, ...(s.stats || {}) };
-  out.tutorial = { ...f.tutorial, ...(s.tutorial || {}) };
-  out.settings = { ...f.settings, ...(s.settings || {}) };
+  out.seenUpgrades = Array.isArray(s.seenUpgrades) ? s.seenUpgrades.filter((id) => typeof id === 'string') : [];
+  out.daily = { ...f.daily, ...obj(s.daily) };
+  out.daily.streak = Math.max(0, Math.floor(num(out.daily.streak)));
+  if (typeof out.daily.lastClaimDay !== 'string') out.daily.lastClaimDay = '';
+  out.ads = { ...f.ads, ...obj(s.ads) };
+  out.stats = { ...f.stats, ...obj(s.stats) };
+  for (const k of Object.keys(f.stats)) out.stats[k] = Math.max(0, num(out.stats[k]));
+  out.tutorial = { ...f.tutorial, ...obj(s.tutorial) };
+  out.settings = { ...f.settings, ...obj(s.settings) };
+  out.seed = Number.isInteger(out.seed) ? out.seed : f.seed;
   return out;
 }
 
@@ -66,7 +74,7 @@ export function getSave() {
   if (save) return save;
   const raw = cg.load(SAVE_KEY, null);
   const m = migrate(raw);
-  if (raw && !m) cg.save('cb_save_corrupt', raw);
+  if (raw && !m) cg.save(`cb_save_corrupt_${Date.now()}`, raw); // keep a copy of anything unreadable
   save = m ? validate(m) : fresh();
   // Work out offline earnings now, before any save can move lastSeen
   // (a hidden tab saves on visibilitychange while the game is still loading).
@@ -130,13 +138,17 @@ export function dailyState(now = Date.now()) {
   const claimedToday = s.daily.lastClaimDay === today;
   let streak = s.daily.streak; // streak after claiming today
   if (!s.daily.lastClaimDay) streak = 1;
-  else if (!claimedToday) {
+  let clockBack = false;
+  if (s.daily.lastClaimDay && !claimedToday) {
     const gap = dayDiff(s.daily.lastClaimDay, today);
-    streak = gap === 1 ? s.daily.streak + 1 : Math.max(1, s.daily.streak - 2); // a missed day drops 2, not to 1
+    // the clock was set back (or the date is unreadable): no crate until the real next day
+    if (!(gap > 0)) clockBack = true;
+    else streak = gap === 1 ? s.daily.streak + 1 : Math.max(1, s.daily.streak - 2); // a missed day drops 2, not to 1
   }
+  streak = Math.max(1, streak);
   const mult = STREAK_MULT[Math.min(streak, STREAK_MULT.length) - 1] ?? 1;
   const gems = Math.max(50, s.incomeRate * 60 * CFG.dailyMinutes) * mult;
-  return { unlocked, available: unlocked && !claimedToday, streak, mult, gems };
+  return { unlocked, available: unlocked && !claimedToday && !clockBack, streak, mult, gems };
 }
 
 export function claimDaily(now = Date.now()) {
@@ -150,6 +162,7 @@ export function claimDaily(now = Date.now()) {
 }
 
 export function addGems(n) {
+  if (!Number.isFinite(n) || n <= 0) return; // never let a bad number into the save
   const s = getSave();
   s.gems += n;
   s.lifetimeGems += n;

@@ -129,7 +129,10 @@ export function init(o = {}) {
   if (s.initPromise) return s.initPromise;
   s.gameId = o.gameId || s.gameId;
   if (o.midgameCooldownMs != null) s.midgameCooldownMs = o.midgameCooldownMs;
-  const timeoutMs = o.timeoutMs ?? 10000;
+  // On CrazyGames itself a slow SDK.init must not push the save into localStorage (a
+  // different store, so progress would split between sessions): wait much longer there.
+  const onCrazyGames = /(^|\.)crazygames\./.test(location.hostname) || /crazygames\./.test(document.referrer);
+  const timeoutMs = o.timeoutMs ?? (onCrazyGames ? 40000 : 10000);
   const skipHosts = o.skipHosts ?? ['github.io'];
   const params = new URLSearchParams(location.search);
   s.debug = o.debug ?? true;
@@ -181,6 +184,12 @@ export function init(o = {}) {
 
     // Storage ---------------------------------------------------------------
     s.dataSource = s.sdk && s.sdk.data ? 'sdk' : hasLocalStorage() ? 'localStorage' : 'memory';
+    if (onCrazyGames && !s.sdk) {
+      // Still no SDK on CrazyGames: play this session without saving rather than write a
+      // second copy of the progress to localStorage.
+      warn('SDK unavailable on CrazyGames: this session will not be saved');
+      s.dataSource = 'memory';
+    }
 
     log(`env=${s.env} data=${s.dataSource} device=${deviceType()} muted=${isMuted()}`);
     return s.env;
@@ -329,6 +338,17 @@ export function showAd(type, hooks = {}) {
     let settled = false;
     let timer = 0;
 
+    let lateAd = false; // an ad that started after we gave up on it (timeout)
+    const endLate = () => {
+      setAdMuted(false);
+      if (!lateAd) return;
+      lateAd = false;
+      s.adInProgress = false;
+      s.lastAdAt = performance.now();
+      log(`${type} ad finished late`);
+      safe(onResume);
+    };
+
     const finish = (status, error) => {
       if (settled) return;
       settled = true;
@@ -343,14 +363,21 @@ export function showAd(type, hooks = {}) {
 
     const callbacks = {
       adStarted: () => {
-        if (settled) return setAdMuted(true); // very late start: at least keep it silent
+        if (settled) {
+          // very late start: the game already resumed, so pause it again for the ad
+          lateAd = true;
+          s.adInProgress = true;
+          setAdMuted(true);
+          safe(onPause);
+          return;
+        }
         started = true;
         clearTimeout(timer);
         setAdMuted(true);
         safe(onPause);
       },
-      adFinished: () => (settled ? setAdMuted(false) : finish('finished')),
-      adError: (e) => (settled ? setAdMuted(false) : finish('error', errObj(e))),
+      adFinished: () => (settled ? endLate() : finish('finished')),
+      adError: (e) => (settled ? endLate() : finish('error', errObj(e))),
     };
 
     // Guard against a request that never calls back at all.

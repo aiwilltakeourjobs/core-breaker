@@ -1,11 +1,12 @@
 // Small UI helpers. Panels and buttons are nine-slices of Kenney "UI Pack: Sci-fi" (CC0)
 // sprites, tinted to the game's palette.
 import Phaser from 'phaser';
-import { FONT, C } from './config.js';
+import { FONT, C, MIN_FONT, tapSize } from './config.js';
 import { isMuted, isSiteMuted, toggleSound } from './sound.js';
 import { play } from './sfx.js';
 
 export function text(scene, x, y, str, size = 28, color = C.text, style = {}) {
+  size = Math.max(MIN_FONT, size); // readable on a phone
   return scene.add
     .text(x, y, str, {
       fontFamily: FONT,
@@ -35,6 +36,11 @@ export function panel(scene, x, y, w, h, { tint = 0x24324f, alpha = 0.97 } = {})
 
 /** A chunky button. Returns a Container with setEnabled(bool), setLabel(str), pulse(on). */
 export function button(scene, x, y, label, onClick, { width = 300, height = 72, color = C.accent, size = 30, textColor = '#1a1206', icon } = {}) {
+  // never smaller than a fingertip (46 CSS px)
+  const tap = tapSize();
+  width = Math.max(width, tap);
+  height = Math.max(height, tap);
+  size = Math.max(MIN_FONT, size);
   const c = scene.add.container(x, y);
   // Kenney button_rectangle_depth: a light face with a darker 'depth' lip, tinted to the colour.
   const g = scene.add.nineslice(0, 0, 'ui-button', undefined, width, height, 16, 16, 14, 18);
@@ -53,10 +59,25 @@ export function button(scene, x, y, label, onClick, { width = 300, height = 72, 
   const hit = scene.add.zone(0, 0, width, height).setInteractive({ useHandCursor: true });
   c.add(hit);
   let enabled = true;
+  // Only a press that started on this button counts: a drag or a tap elsewhere that
+  // ends over it (a winch skip, touch steering, a shop scroll) must not click it.
+  let pressed = false;
+  const release = () => (pressed = false);
+  scene.input.on('pointerup', release);
+  scene.input.on('gameout', release);
+  c.once('destroy', () => {
+    scene.input.off('pointerup', release);
+    scene.input.off('gameout', release);
+  });
   hit.on('pointerover', () => enabled && scene.tweens.add({ targets: c, scale: 1.05, duration: 90 }));
   hit.on('pointerout', () => scene.tweens.add({ targets: c, scale: 1, duration: 90 }));
-  hit.on('pointerdown', () => enabled && c.setScale(0.95));
+  hit.on('pointerdown', () => {
+    pressed = true;
+    if (enabled) c.setScale(0.95);
+  });
   hit.on('pointerup', (p, lx, ly, ev) => {
+    if (!pressed) return; // let the release reach the scene (it clears other buttons' press)
+    pressed = false;
     ev?.stopPropagation?.();
     if (!enabled) {
       play('deny');
@@ -93,15 +114,23 @@ export function button(scene, x, y, label, onClick, { width = 300, height = 72, 
 
 /** Square icon button (sound, settings, pause) with a Kenney Game Icons glyph. */
 export function iconButton(scene, x, y, iconKey, onClick, size = 56) {
+  size = Math.max(size, tapSize());
   return button(scene, x, y, '', onClick, { width: size, height: size, color: 0x2a3b5c, size: size * 0.6, icon: iconKey });
 }
 
+/** Shrink a text object to fit a width (keeps its font, scales it down if needed). */
+export function fit(t, maxW) {
+  t.setScale(1);
+  if (t.width > maxW) t.setScale(maxW / t.width);
+  return t;
+}
+
 /** Sound toggle. Shows as off when muted by the player or the site. */
-export function soundToggle(scene, x, y) {
+export function soundToggle(scene, x, y, size) {
   const b = iconButton(scene, x, y, 'ui-audioOn', () => {
     toggleSound();
     refresh();
-  });
+  }, size);
   const refresh = () => {
     b.setEnabled(!isSiteMuted()).setAlpha(isMuted() ? 0.6 : 1);
     b.icon.setTexture(isMuted() ? 'ui-audioOff' : 'ui-audioOn');
@@ -116,7 +145,7 @@ export function toast(scene, msg, { y = 120, color = C.text, size = 26, hold = 1
   // stack toasts that are still on screen instead of drawing them on top of each other
   scene._toasts = (scene._toasts || []).filter((o) => o.active);
   y += scene._toasts.length * 44;
-  const t = text(scene, scene.scale.width / 2, y, msg, size, color).setDepth(1000).setScrollFactor(0).setAlpha(0);
+  const t = text(scene, scene.scale.width / 2, y, msg, size, color, { wordWrap: { width: scene.scale.width - 40 } }).setDepth(1000).setScrollFactor(0).setAlpha(0);
   scene._toasts.push(t);
   scene.tweens.add({ targets: t, alpha: 1, y: y - 10, duration: 180 });
   scene.tweens.add({ targets: t, alpha: 0, y: y - 30, delay: hold, duration: 400, onComplete: () => t.destroy() });

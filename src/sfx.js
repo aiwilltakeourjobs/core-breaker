@@ -185,14 +185,35 @@ export function drillLoop(on, intensity = 1) {
     o.start();
     o2.start();
     src.start();
-    drill = { o, o2, f, g };
+    drill = { o, o2, src, f, g, key: null, offTimer: 0 };
   }
+  // Mine calls this every frame: only touch the nodes when the sound should change.
+  const key = on ? Math.round(Math.min(1.5, intensity) * 20) : -1;
+  if (drill.key === key) return;
+  drill.key = key;
+  clearTimeout(drill.offTimer);
   const t = now();
   const target = on ? 0.07 + 0.05 * Math.min(1, intensity) : 0;
   drill.g.gain.setTargetAtTime(target, t, on ? 0.03 : 0.08);
   drill.o.frequency.setTargetAtTime(on ? 58 + 30 * intensity : 50, t, 0.1);
   drill.o2.frequency.setTargetAtTime(on ? 117 + 60 * intensity : 100, t, 0.1);
   drill.f.frequency.setTargetAtTime(on ? 700 + 900 * intensity : 400, t, 0.1);
+  // silent for a while: stop the oscillators instead of running them forever
+  if (!on) drill.offTimer = setTimeout(stopDrillNodes, 1500);
+}
+
+function stopDrillNodes() {
+  if (!drill) return;
+  const d = drill;
+  drill = null;
+  try {
+    d.o.stop();
+    d.o2.stop();
+    d.src.stop();
+    d.g.disconnect();
+  } catch {
+    /* already stopped */
+  }
 }
 
 export function stopAll() {
