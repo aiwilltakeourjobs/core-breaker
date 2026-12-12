@@ -34,7 +34,7 @@ hold direction ──► drill spins up (0.1 s) ──► block cracks (3 stages
 * **Drilling.** Holding a direction into a block deals `drillPower` damage per second. A block breaks after `HP / drillPower` seconds, but never faster than 0.07 s, so every break stays readable. Cracks show at 33/66% damage.
 * **Movement.** Moving into an empty tile takes 0.13 s (Treads upgrade makes it faster). With empty space below, the pod falls, with a little squash on landing.
 * **Fuel** burns 1 unit per second only while the motor runs (drilling, driving or hopping). Standing still and falling are free, so players can stop and plan. Hazards take fuel in chunks.
-* **Ore and gems.** Ore blocks burst into 3–6 gem sprites that arc out and then home in on the pod (Gem Magnet widens the pickup radius). Gems that land out of reach fade after 4 s.
+* **Ore and gems.** Ore blocks burst into 3–6 gem sprites that arc out and then home in on the pod (Gem Magnet widens the pickup radius and adds gem value). Gems that are not picked up fly to the pod by themselves, so none are lost.
 * **Momentum / OVERDRIVE** (the skill layer). Every block broken fills a pip, as long as the player hasn't stopped drilling for more than 0.6 s (time spent drilling or falling doesn't count). At 12 pips you get OVERDRIVE for 3 s: 1.75× drill speed, +25% gem value, a glowing drill, sparks and a camera kick. Stopping or wandering for more than 0.6 s drains one pip every 0.3 s. Good players keep chaining by picking soft blocks and never letting go. *(Tuned in the build: the first version used "0.6 s between breaks", which hard blocks made almost impossible to chain.)*
 * **Special blocks** appear in every zone:
   * **Fuel Cell** (about 1 in 120 blocks): +15% of the tank. It makes runs exciting and rewards side digging.
@@ -118,7 +118,7 @@ Upgrades appear in the shop when the player first reaches their **unlock depth**
 | 2 | **Fuel Tank** | start | 15 | 1.55 | 25 | +3 fuel (22 → 97) | 15 → 134 → 1.2K |
 | 3 | **Gem Polish** | start | 25 | 1.50 | ∞ | +20% gem value; milestone bonus +50% at L10 and +100% at L20 | 25 → 190 → 1.4K |
 | 4 | **Treads** | 20 m | 40 | 1.55 | 10 | +10% move speed | 40 → 358 |
-| 5 | **Gem Magnet** | 20 m | 50 | 1.60 | 8 | Pickup radius 1 + 0.5 tiles; +2.5% gems saved | 50 → 524 |
+| 5 | **Gem Magnet** | 20 m | 50 | 1.60 | 8 | Pickup radius 1 + 0.5 tiles; +5% gems per level | 50 → 524 |
 | 6 | **Drone Bay** | 50 m | 120 | 1.85 | 10 | +1 drone. Each drone earns 0.4% of your recent income, online and offline. Drones fly around the pod collecting stray gems. | 120 → 2.6K |
 | 7 | **Express Lift** | 60 m | 200 | 2.10 | 6 | Start at 20 / 35 / 50 / 60 / 70 / 75% of best depth | 200 → 8.2K |
 | 8 | **Drone Cargo** | 100 m | 400 | 1.80 | 10 | Offline cap 2 h + 1 h (up to 12 h) | 400 → 7.6K |
@@ -138,9 +138,13 @@ Drill Bit and Gem Polish have no level cap: they carry the endless Heartcore tai
 
 ## 5. Fuel, gems and pricing balance
 
-**The core (goal).** `CORE_DEPTH = 800` m, two rows of glowing core rock 100 m into The Heartcore. The sim's efficient player (cheapest upgrade first, no ads) reaches it at about **38–39 min, run 23**; a typical player who shops less well lands around 45–60 min. Reaching it shows the Core screen ("You reached the core! You're in the 1%", badge, best depth, runs, time played); digging then continues for best depth. The run HUD shows a depth gauge (5 zones, best-depth tick, the core) and the next milestone; the base shows a compact strip.
+**The core (goal).** `CORE_DEPTH = 800` m, two rows of glowing core rock 100 m into The Heartcore. The sim's efficient player (cheapest upgrade first, no ads) reaches it at about **37 min, run 22** (geodes included); a typical player who shops less well lands around 45–60 min. Reaching it shows the Core screen ("You reached the core! You're in the 1%", badge, best depth, runs, time played); digging then continues for best depth. The run HUD shows a depth gauge (5 zones, best-depth tick, the core) and the next milestone; the base shows a compact strip.
 
 **Early payouts (Round-1 fix).** Every broken block now pays a little rubble (`rubbleGems` = 0.2 at 0 m, growing with depth like ore), every gem flies to the pod (nothing fades away; Gem Magnet now adds +5% gems per level and pulls them in sooner), and the first run puts ore right under the pod at 3, 6 and 12 m. A first run drilled straight down pays ~80–125 gems against a 12-gem first upgrade, and no run pays 0. Gems are whole numbers everywhere: each drop is split into whole pieces, and the results card lists ore types, rubble and drones that add up to the total.
+
+**Geodes (Round-1 fix).** A pink gem-burst block (8 ores' worth) sits in rows 16 and 19, within two columns of the start, so a first dive meets something new by 15–20 m. Deeper, about 1 block in 400 is a geode. They are picked by a hash, not the row RNG, so the rest of the layout is unchanged.
+
+**Run camera (Round-1 fix).** The run screen has two cameras: the world camera zooms, the HUD camera does not. Desktop landscape zooms tiles up to 1.4× between slimmer HUD columns; landscape screens under 640 game px tall zoom out to show about 10 rows, with the pod higher up.
 
 | Tunable (`CFG`) | Value | Meaning |
 |---|---|---|

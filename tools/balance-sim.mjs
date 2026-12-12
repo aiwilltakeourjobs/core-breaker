@@ -54,7 +54,9 @@ function playRun(L, deepest) {
     rowT = blocksPerRow * (breakT + fx.moveTime(L));
     rowFuel = rowT * fx.burn(L) + blocksPerRow * z.hazard * z.hazardFuel * (1 - fx.hull(L));
     const oreP = Math.min(0.6, z.ore * CFG.steer * fx.oreMult(L));
-    const expOre = oreP + z.rare * CFG.steer * fx.oreMult(L) * RARE_MULT;
+    // geodes (8 ores each): about half a geode per row at 16 and 19 m (1 in 5 columns, steered to), 1 in 400 blocks deeper
+    const geode = d === 16 || d === 19 ? 0.5 / blocksPerRow : d > 20 ? 1 / 400 : 0;
+    const expOre = oreP + z.rare * CFG.steer * fx.oreMult(L) * RARE_MULT + geode * 8;
     rowGems = blocksPerRow * (expOre * oreValue(d) * (1 + fx.crit(L) * 2) + CFG.rubbleGems * CFG.valueGrowth ** d) * fx.gemMult(L) * fx.collect(L);
     if (fuel < rowFuel) {
       if (!reserveUsed && fx.reserve(L) > 0) { reserveUsed = true; fuel += tank * fx.reserve(L); continue; }

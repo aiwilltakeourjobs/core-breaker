@@ -127,13 +127,16 @@ export function fit(t, maxW) {
 
 /** Sound toggle. Shows as off when muted by the player or the site. */
 export function soundToggle(scene, x, y, size) {
-  const b = iconButton(scene, x, y, 'ui-audioOn', () => {
+  // A drawn speaker with sound waves (on) or a red cross (off). It stays fully opaque:
+  // a greyed-out speaker read as a broken "back" button to testers.
+  const b = iconButton(scene, x, y, 'ic-sound-on', () => {
     toggleSound();
     refresh();
   }, size);
   const refresh = () => {
-    b.setEnabled(!isSiteMuted()).setAlpha(isMuted() ? 0.6 : 1);
-    b.icon.setTexture(isMuted() ? 'ui-audioOff' : 'ui-audioOn');
+    b.setEnabled(!isSiteMuted());
+    if (!isSiteMuted()) b.setAlpha(1);
+    b.icon.setTexture(isMuted() ? 'ic-sound-off' : 'ic-sound-on');
   };
   refresh();
   scene.time.addEvent({ delay: 250, loop: true, callback: refresh });
@@ -146,6 +149,7 @@ export function toast(scene, msg, { y = 120, color = C.text, size = 26, hold = 1
   scene._toasts = (scene._toasts || []).filter((o) => o.active);
   y += scene._toasts.length * 44;
   const t = text(scene, scene.scale.width / 2, y, msg, size, color, { wordWrap: { width: scene.scale.width - 40 } }).setDepth(1000).setScrollFactor(0).setAlpha(0);
+  scene.hudify?.(t); // the run screen draws screen-fixed things with its HUD camera
   scene._toasts.push(t);
   scene.tweens.add({ targets: t, alpha: 1, y: y - 10, duration: 180 });
   scene.tweens.add({ targets: t, alpha: 0, y: y - 30, delay: hold, duration: 400, onComplete: () => t.destroy() });

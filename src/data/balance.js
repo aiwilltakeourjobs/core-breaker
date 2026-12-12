@@ -120,21 +120,21 @@ export const ZONES = [
 
 // cost(level) = round(base * growth^level); `unlock` = best depth (m) needed to see it in the shop
 export const UPGRADES = [
-  { id: 'drill', name: 'Drill Bit', base: 12, growth: 1.34, max: 999, unlock: 0, desc: 'Drill power ×1.25' },
-  { id: 'fuel', name: 'Fuel Tank', base: 15, growth: 1.55, max: 25, unlock: 0, desc: '+3 fuel' },
-  { id: 'polish', name: 'Gem Polish', base: 25, growth: 1.5, max: 999, unlock: 0, desc: '+20% gem value' },
-  { id: 'engine', name: 'Treads', base: 40, growth: 1.55, max: 10, unlock: 20, desc: '+10% move speed' },
-  { id: 'magnet', name: 'Gem Magnet', base: 50, growth: 1.6, max: 8, unlock: 20, desc: '+5% gems, pulls gems in sooner' },
-  { id: 'drones', name: 'Drone Bay', base: 120, growth: 1.85, max: 10, unlock: 50, desc: '+1 drone (mines offline)' },
-  { id: 'elevator', name: 'Express Lift', base: 200, growth: 2.1, max: 6, unlock: 60, desc: 'Start deeper each run' },
-  { id: 'storage', name: 'Drone Cargo', base: 400, growth: 1.8, max: 10, unlock: 100, desc: '+1 h offline storage' },
-  { id: 'lucky', name: 'Lucky Strike', base: 600, growth: 1.65, max: 10, unlock: 100, desc: '+3% instant break, 3× gems' },
-  { id: 'hull', name: 'Hull Plating', base: 800, growth: 1.7, max: 8, unlock: 100, desc: 'Hazards cost 10% less' },
-  { id: 'sense', name: 'Ore Sense', base: 1500, growth: 1.7, max: 10, unlock: 150, desc: '+6% ore chance' },
-  { id: 'coolant', name: 'Coolant Loop', base: 4e3, growth: 1.75, max: 10, unlock: 250, desc: '−3% fuel burn, longer Overdrive' },
-  { id: 'blast', name: 'Blast Charges', base: 6e3, growth: 2.0, max: 5, unlock: 250, desc: '+1 3×3 blast per run (Space)' },
-  { id: 'dspeed', name: 'Drone Overclock', base: 1.2e4, growth: 2.1, max: 15, unlock: 250, desc: '+10% drone output' },
-  { id: 'reserve', name: 'Reserve Canister', base: 1e5, growth: 2.2, max: 5, unlock: 450, desc: 'Auto-refill 6% once per run' },
+  { id: 'drill', summary: 'Faster drilling', name: 'Drill Bit', base: 12, growth: 1.34, max: 999, unlock: 0, desc: 'Drill power ×1.25' },
+  { id: 'fuel', summary: 'Longer runs', name: 'Fuel Tank', base: 15, growth: 1.55, max: 25, unlock: 0, desc: '+3 fuel' },
+  { id: 'polish', summary: 'More gems from ore', name: 'Gem Polish', base: 25, growth: 1.5, max: 999, unlock: 0, desc: '+20% gem value' },
+  { id: 'engine', summary: 'Move faster', name: 'Treads', base: 40, growth: 1.55, max: 10, unlock: 20, desc: '+10% move speed' },
+  { id: 'magnet', summary: 'Bonus gems, wider pull', name: 'Gem Magnet', base: 50, growth: 1.6, max: 8, unlock: 20, desc: '+5% gems, pulls gems in sooner' },
+  { id: 'drones', summary: 'Earn gems while away', name: 'Drone Bay', base: 120, growth: 1.85, max: 10, unlock: 50, desc: '+1 drone (mines offline)' },
+  { id: 'elevator', summary: 'Start each run deeper', name: 'Express Lift', base: 200, growth: 2.1, max: 6, unlock: 60, desc: 'Start deeper each run' },
+  { id: 'storage', summary: 'Drones store more while away', name: 'Drone Cargo', base: 400, growth: 1.8, max: 10, unlock: 100, desc: '+1 h offline storage' },
+  { id: 'lucky', summary: 'Chance of instant 3× breaks', name: 'Lucky Strike', base: 600, growth: 1.65, max: 10, unlock: 100, desc: '+3% instant break, 3× gems' },
+  { id: 'hull', summary: 'Hazards hurt less', name: 'Hull Plating', base: 800, growth: 1.7, max: 8, unlock: 100, desc: 'Hazards cost 10% less' },
+  { id: 'sense', summary: 'More ore in the rock', name: 'Ore Sense', base: 1500, growth: 1.7, max: 10, unlock: 150, desc: '+6% ore chance' },
+  { id: 'coolant', summary: 'Less fuel burn, longer Overdrive', name: 'Coolant Loop', base: 4e3, growth: 1.75, max: 10, unlock: 250, desc: '−3% fuel burn, longer Overdrive' },
+  { id: 'blast', summary: 'Blast a 3×3 hole (Space)', name: 'Blast Charges', base: 6e3, growth: 2.0, max: 5, unlock: 250, desc: '+1 3×3 blast per run (Space)' },
+  { id: 'dspeed', summary: 'Drones earn more', name: 'Drone Overclock', base: 1.2e4, growth: 2.1, max: 15, unlock: 250, desc: '+10% drone output' },
+  { id: 'reserve', summary: 'Free refill once per run', name: 'Reserve Canister', base: 1e5, growth: 2.2, max: 5, unlock: 450, desc: 'Auto-refill 6% once per run' },
 ];
 
 export const cost = (u, lvl) => Math.round(u.base * u.growth ** lvl);

@@ -134,7 +134,49 @@ export function makeTextures(scene) {
     g.fillStyle(0xffffff, 0.75).fillCircle(12, 26, 3);
   });
   makeIcons(scene);
+  // daily supply crate: planks, metal bands, corner rivets and a gem emblem
+  make(scene, 'crate', 120, 104, (g) => {
+    g.fillStyle(0x6b3f1d).fillRoundedRect(0, 8, 120, 96, 10);
+    g.fillStyle(0xa8642c).fillRoundedRect(6, 14, 108, 84, 8);
+    g.fillStyle(0x8a5124);
+    for (let i = 0; i < 4; i++) g.fillRect(6, 28 + i * 20, 108, 3);
+    g.fillStyle(0x5b6474).fillRect(0, 22, 120, 12).fillRect(0, 78, 120, 12);
+    g.fillStyle(0x9aa3b4).fillRect(0, 22, 120, 4).fillRect(0, 78, 120, 4);
+    g.fillStyle(0x7a4a22).fillRoundedRect(-2, 0, 124, 22, 8); // lid
+    g.fillStyle(0xb9773a).fillRoundedRect(2, 2, 116, 14, 6);
+    g.fillStyle(0xd7dde8);
+    for (const [x, y] of [[8, 28], [112, 28], [8, 84], [112, 84]]) g.fillCircle(x, y, 3);
+    g.fillStyle(0x0d1424).fillCircle(60, 56, 21);
+    g.fillStyle(0x6ff2ff).fillTriangle(60, 40, 76, 54, 44, 54).fillTriangle(44, 54, 76, 54, 60, 74);
+    g.fillStyle(0xd4fbff).fillTriangle(60, 42, 68, 52, 52, 52);
+  });
+  // speaker on / off (drawn, so it can't be mistaken for a "back" arrow)
+  const speaker = (g) => {
+    g.fillStyle(0xffffff).fillRect(8, 22, 12, 20);
+    g.fillTriangle(18, 22, 34, 8, 34, 56).fillTriangle(18, 42, 34, 56, 18, 22);
+  };
+  make(scene, 'ic-sound-on', 64, 64, (g) => {
+    speaker(g);
+    g.lineStyle(5, 0xffffff);
+    g.beginPath().arc(36, 32, 10, -0.9, 0.9).strokePath();
+    g.beginPath().arc(36, 32, 20, -0.9, 0.9).strokePath();
+  });
+  make(scene, 'ic-close', 64, 64, (g) => g.lineStyle(9, 0xffffff).lineBetween(16, 16, 48, 48).lineBetween(48, 16, 16, 48));
+  make(scene, 'ic-sound-off', 64, 64, (g) => {
+    speaker(g);
+    g.lineStyle(6, 0xff5a5a).lineBetween(42, 22, 60, 42).lineBetween(60, 22, 42, 42);
+  });
 }
+
+// Upgrade icon badges: one colour per kind of upgrade; the glyph is drawn as a white
+// silhouette on top, so Kenney sprites and drawn icons share one style and size.
+export const ICON_BADGE = {
+  drill: 0xff8c42, lucky: 0xff8c42, blast: 0xe8453c,
+  fuel: 0x2fbf6a, reserve: 0x2fbf6a, coolant: 0x26b5a8,
+  polish: 0x2ea8e8, magnet: 0x2ea8e8, sense: 0x2ea8e8,
+  engine: 0x5b7cfa, elevator: 0x5b7cfa, hull: 0x5b7cfa,
+  drones: 0x9a62f5, storage: 0x9a62f5, dspeed: 0x9a62f5,
+};
 
 // Upgrade icons (64x64). Some reuse Kenney Voxel items directly (see ICON_SPRITE).
 export const ICON_SPRITE = { drill: 'pick_iron', polish: 'ore_diamond', engine: 'minecart' };
