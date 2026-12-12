@@ -5,11 +5,11 @@ import { TILE, COLS, SHAFT_X, SURFACE_Y, C, tapSize, view, isTouch } from '../co
 const WORLD_W = SHAFT_X * 2 + COLS * TILE; // 1280: the world is as wide as the desktop screen
 const SIDE_TILES = 8; // wall tiles drawn beside the shaft (enough for a 2.4:1 screen)
 import { CFG, ZONES, UPGRADES, RARE_MULT, CORE_DEPTH, MILESTONES, fx, zoneAt, zoneIndex, isSealRow, blockHp, oreValue, milestoneGems, bedrockAt } from '../data/balance.js';
-import { depthGauge, nextMilestone, milestoneReward, prevMilestone } from '../gauge.js';
+import { depthGauge, nextMilestone, milestoneReward } from '../gauge.js';
 import { getSave, writeSave, addGems } from '../save.js';
 import { fmt } from '../format.js';
 import { play, drillLoop, stopAll } from '../sfx.js';
-import { text, plate, iconButton, button, toast, fit } from '../ui.js';
+import { text, plate, iconButton, button, toast, toastBusy, fit } from '../ui.js';
 import { playMusic } from '../music.js';
 
 const S_TILE = TILE / 128; // Kenney tiles are 128 px
@@ -56,6 +56,7 @@ export class MineScene extends Phaser.Scene {
     this.liquids = [];
     this.runGems = 0; // whole gems collected this run
     this.haul = new Map(); // where the gems came from: label -> { n, gems } (results breakdown)
+    this._barNext = undefined; // the next-milestone bar starts from this run's start
     this.blocksBroken = 0;
     this.overdrives = 0;
     this.time0 = 0;
@@ -113,7 +114,7 @@ export class MineScene extends Phaser.Scene {
     if (this.startRow > 0) {
       this.pod.y -= 200;
       this.tweens.add({ targets: this.pod, y: this.podY(), duration: 450, ease: 'Bounce.out' });
-      toast(this, `Express Lift: ${this.startRow} m`, { y: this.toastY(), color: C.cyan });
+      toast(this, `Express Lift: ${this.startRow} m`, { y: this.toastY(), gap: 36, color: C.cyan });
     } else {
       this.pod.y -= 120;
       this.tweens.add({ targets: this.pod, y: this.podY(), duration: 380, ease: 'Bounce.out', onComplete: () => this.kick(3, 120) });
@@ -191,7 +192,9 @@ export class MineScene extends Phaser.Scene {
       this.hudCol = 0;
       this.zoom = 1;
     } else if (this.H < 640) {
-      this.hudCol = 180;
+      // phones sideways: columns scale with the width (Round-2 fix 10: they took ~40% of a
+      // small phone); narrow columns use shorter labels
+      this.hudCol = Phaser.Math.Clamp(Math.round(this.W * 0.17), 150, 180);
       this.zoom = Phaser.Math.Clamp(this.H / (TILE * 10), 0.72, 1);
     } else {
       this.hudCol = 196;
@@ -610,6 +613,7 @@ export class MineScene extends Phaser.Scene {
     this.hudTop = 0;
     this.hudTextW = pw - 16;
     this.gemTextW = pw - 70;
+    this.hudNarrow = pw < 160;
     // left: depth
     hud(plate(this, lx, 92, pw, 160, { alpha: 0.85 }));
     hud(text(this, lx, 34, 'DEPTH', 17, C.dim));
@@ -619,7 +623,7 @@ export class MineScene extends Phaser.Scene {
     this.buildNextBar(hud, lx, 155, pw - 28);
     // momentum (left, below)
     hud(plate(this, lx, 207, pw, 70, { alpha: 0.85 }));
-    hud(text(this, lx, 188, 'MOMENTUM', 17, C.dim));
+    this.momLabel = hud(text(this, lx, 188, 'MOMENTUM', 17, C.dim));
     this.pips = [];
     const n = CFG.momentumPips;
     const span = pw - 34;
@@ -649,13 +653,14 @@ export class MineScene extends Phaser.Scene {
     const gTop = 176;
     const gBot = H - 12 - ps - 10;
     hud(plate(this, rx, (gTop + gBot) / 2, pw, gBot - gTop, { alpha: 0.85 }));
-    this.gauge = depthGauge(this, { x: rx - pw / 2 + 28, y: gTop + 18, len: gBot - gTop - 50, vertical: true, best: this.S.bestDepth, thick: 14, add: hud });
+    this.gauge = depthGauge(this, { x: rx - pw / 2 + (this.hudNarrow ? 20 : 28), y: gTop + 18, len: gBot - gTop - 50, vertical: true, best: this.S.bestDepth, thick: 14, narrow: this.hudNarrow, add: hud });
     this.pauseBtn = hud(iconButton(this, rx, H - 12 - ps / 2, 'ui-pause', () => this.pauseGame(), ps));
   }
 
   // Portrait: a compact bar on top (depth | gems this run + momentum | fuel), the depth gauge
   // under it, big thumb buttons at the bottom. Works from 480 to 720 wide.
   buildHudPortrait(hud) {
+    this.hudNarrow = false;
     const W = this.W;
     const H = this.H;
     const m = 12;
@@ -678,7 +683,7 @@ export class MineScene extends Phaser.Scene {
     this.gemIcon = hud(this.add.image(cx - pw / 2 + 28, 54, 'gem-ui').setScale(0.7));
     this.gemText = hud(text(this, cx + 14, 54, '0', 28, C.cyan));
     hud(plate(this, cx, 110, pw, 48, { alpha: 0.88 }));
-    hud(text(this, cx, 98, 'MOMENTUM', 17, C.dim));
+    this.momLabel = hud(text(this, cx, 98, 'MOMENTUM', 17, C.dim));
     this.pips = [];
     const n = CFG.momentumPips;
     const span = pw - 36;
@@ -700,6 +705,11 @@ export class MineScene extends Phaser.Scene {
     // wider than a thumb needs, so they don't cover the playfield on big screens
     const bh = Math.max(tapSize(), Math.min(96, Math.ceil(64 / view.css)));
     const by = H - m - bh / 2 - 8;
+    // a band behind the thumb buttons: the field visibly ends above them, so nothing (a fuel
+    // block, ore) hides under Pause or Recall (Round-2 fix 13)
+    const bandTop = by - bh / 2 - m;
+    hud(this.add.rectangle(W / 2, (bandTop + H) / 2, W, H - bandTop, 0x0a0f1c, 0.82));
+    this.hudBottom = bandTop;
     const avail = W - 4 * m - bh;
     const recallW = Math.min(Math.round(avail * 0.54), Math.ceil(230 / view.css));
     const blastW = Math.min(avail - recallW, Math.ceil(190 / view.css));
@@ -727,7 +737,7 @@ export class MineScene extends Phaser.Scene {
     this.fxStars.explode(12, this.pod.x, this.pod.y);
     const unlock = UPGRADES.find((u) => u.unlock === d);
     const extra = unlock ? `\nNew upgrade: ${unlock.name}` : '';
-    if (d !== CORE_DEPTH) toast(this, `${d} m milestone!  +${fmt(gems)} gems${extra}`, { y: this.toastY(), color: C.gold, size: 26, hold: 1800 });
+    if (d !== CORE_DEPTH) toast(this, `${d} m milestone!  +${fmt(gems)} gems${extra}`, { y: this.toastY(), gap: 36, color: C.gold, size: 26, hold: 1800 });
   }
 
   /** Where toasts go: under the HUD. */
@@ -794,7 +804,10 @@ export class MineScene extends Phaser.Scene {
     this.input.on('pointerdown', (p) => {
       this.pointerOnUi = this.input.hitTestPointer(p).length > 0;
       if (this.pointerOnUi || this.over) return;
-      const dir = this.pointerDir(p);
+      let dir = this.pointerDir(p);
+      // before the first block (the pod may still be dropping in): a tap on or above the
+      // pod means "go", not "stop" (Round-2 fix 9)
+      if (this.blocksBroken === 0 && this.gy === this.startRow - 1 && (dir === 'stop' || dir === 'up')) dir = 'down';
       const w = this.cameras.main.getWorldPoint(p.x, p.y);
       const tc = Phaser.Math.Clamp(Math.floor((w.x - SHAFT_X) / TILE), 0, COLS - 1);
       const tr = Math.floor((w.y - SURFACE_Y) / TILE);
@@ -821,7 +834,7 @@ export class MineScene extends Phaser.Scene {
   pointerDir(p) {
     const w = this.cameras.main.getWorldPoint(p.x, p.y);
     const dx = w.x - this.pod.x;
-    const dy = w.y - this.pod.y;
+    const dy = w.y - (this.mode === 'idle' ? this.podY() : this.pod.y); // where it lands, during the drop-in
     if (Math.hypot(dx, dy) < TILE * 0.55) return 'stop';
     const a = Phaser.Math.RadToDeg(Math.atan2(dy, dx)); // 90 = down
     if (a > 35 && a < 145) return 'down';
@@ -944,7 +957,7 @@ export class MineScene extends Phaser.Scene {
     this.fxSparks.explode(4, this.cellX(cell.c), this.cellY(cell.r) - TILE / 2);
     if (!this.S.tips.bedrock) {
       this.S.tips.bedrock = true;
-      toast(this, "Bedrock can't be drilled: steer around it!", { y: this.toastY() + 40, color: '#ffd23f', size: 24, hold: 2600 });
+      toast(this, "Bedrock can't be drilled: steer around it!", { y: this.toastY(), gap: 36, color: '#ffd23f', size: 24, hold: 2600 });
     }
   }
 
@@ -1098,7 +1111,7 @@ export class MineScene extends Phaser.Scene {
       // at most one popup a second (a strong Lucky Strike can crit several times a second)
       if (!(this.clock - this.luckyToastAt < 1)) {
         this.luckyToastAt = this.clock;
-        toast(this, 'LUCKY STRIKE ×3', { y: this.toastY(), color: C.gold, size: 24, hold: 700 });
+        toast(this, 'LUCKY STRIKE ×3', { y: this.toastY(), gap: 36, color: C.gold, size: 24, hold: 700 });
       }
     }
     if (cell.kind === 'ore' || cell.kind === 'rare') {
@@ -1119,8 +1132,8 @@ export class MineScene extends Phaser.Scene {
       play('chest');
       if (!this.S.tips.geode) {
         this.S.tips.geode = true;
-        toast(this, 'GEODE! Pink rocks hold a burst of gems', { y: this.toastY() + 40, color: '#ff9ae8', size: 26, hold: 2600 });
-      } else toast(this, 'GEODE!', { y: this.toastY() + 40, color: '#ff9ae8', size: 30, hold: 700 });
+        toast(this, 'GEODE! Pink rocks hold a burst of gems', { y: this.toastY(), gap: 36, color: '#ff9ae8', size: 26, hold: 2600 });
+      } else toast(this, 'GEODE!', { y: this.toastY(), gap: 36, color: '#ff9ae8', size: 30, hold: 700 });
     }
     if (cell.kind === 'fuel') {
       const add = Math.min(this.tank, CFG.fuelCellFuel);
@@ -1161,7 +1174,7 @@ export class MineScene extends Phaser.Scene {
         }
       }
     }
-    if (seen.size >= 2) toast(this, `RESONANCE ×${seen.size + 1}`, { y: this.toastY() + 40, color: C.cyan, size: 26, hold: 800 });
+    if (seen.size >= 2) toast(this, `RESONANCE ×${seen.size + 1}`, { y: this.toastY(), gap: 36, color: C.cyan, size: 26, hold: 800 });
   }
 
   ZONE_TINT(cell) {
@@ -1285,11 +1298,11 @@ export class MineScene extends Phaser.Scene {
     this.fxRing.explode(1, this.pod.x, this.pod.y);
     const cam = this.cameras.main;
     this.tweens.add({ targets: cam, zoom: this.zoom * 1.05, duration: 160, yoyo: true, hold: 200, onComplete: () => cam.setZoom(this.zoom) });
-    toast(this, 'OVERDRIVE!', { y: this.toastY() + 50, color: '#ff9f1c', size: 40, hold: 600 });
+    toast(this, 'OVERDRIVE!', { y: this.toastY(), gap: 36, color: '#ff9f1c', size: 40, hold: 600 });
     if (!this.S.tips.overdrive) {
       this.S.tips.overdrive = true;
       writeSave();
-      toast(this, 'Blocks broken back to back filled Momentum:\nfaster drill and +25% gems for a few seconds!', { y: this.toastY() + 110, color: C.text, size: 22, hold: 3600 });
+      toast(this, 'Blocks broken back to back filled Momentum:\nfaster drill and +25% gems for a few seconds!', { y: this.toastY(), gap: 36, color: C.text, size: 22, hold: 3600 });
     }
   }
 
@@ -1300,7 +1313,7 @@ export class MineScene extends Phaser.Scene {
       if (!this.reserveUsed && fx.reserve(this.L) > 0) {
         this.reserveUsed = true;
         this.fuel = this.tank * fx.reserve(this.L);
-        toast(this, 'Reserve canister!', { y: this.toastY() + 40, color: '#38e07b' });
+        toast(this, 'Reserve canister!', { y: this.toastY(), gap: 36, color: '#38e07b' });
         play('glug');
         return;
       }
@@ -1419,10 +1432,10 @@ export class MineScene extends Phaser.Scene {
       this.hudify(card);
       this.tweens.add({ targets: card, y: this.portrait ? 210 : 150, duration: 450, ease: 'Back.out' });
       this.tweens.add({ targets: card, y: -100, delay: 2200, duration: 400, ease: 'Back.in', onComplete: () => card.destroy() });
-      if (zi === 1) toast(this, 'Crystals of one colour shatter together!', { y: this.toastY() + 90, color: C.cyan, hold: 2600 });
-      if (zi === 2) toast(this, 'Careful: lava pockets burn fuel!', { y: this.toastY() + 90, color: '#ff9f6a', hold: 2600 });
-      if (zi === 3) toast(this, 'Ice is slippery. Frost vents freeze you.', { y: this.toastY() + 90, color: C.cyan, hold: 2600 });
-      if (zi === 4) toast(this, 'The core beats: veins go soft on the pulse.', { y: this.toastY() + 90, color: '#ff8fd0', hold: 2600 });
+      if (zi === 1) toast(this, 'Crystals of one colour shatter together!', { y: this.toastY(), gap: 36, color: C.cyan, hold: 2600 });
+      if (zi === 2) toast(this, 'Careful: lava pockets burn fuel!', { y: this.toastY(), gap: 36, color: '#ff9f6a', hold: 2600 });
+      if (zi === 3) toast(this, 'Ice is slippery. Frost vents freeze you.', { y: this.toastY(), gap: 36, color: C.cyan, hold: 2600 });
+      if (zi === 4) toast(this, 'The core beats: veins go soft on the pulse.', { y: this.toastY(), gap: 36, color: '#ff8fd0', hold: 2600 });
     }
   }
 
@@ -1555,7 +1568,7 @@ export class MineScene extends Phaser.Scene {
 
     // hint bubble
     const h = this.tutorialHint();
-    this.hint.setVisible(!!h && !this.over);
+    this.hint.setVisible(!!h && !this.over && !toastBusy(this)); // a queued message has the stage
     if (h) {
       if (this.hint.text !== h) this.hint.setText(h);
       this.hint.setPosition(this.pod.x, this.pod.y - 78 + Math.sin(this.clock * 4) * 4);
@@ -1596,9 +1609,14 @@ export class MineScene extends Phaser.Scene {
       if (depth > this.S.bestDepth) fit(this.bestText.setText(`Best ${depth} m ★`), this.hudTextW);
       const best = Math.max(depth, this.S.bestDepth, this.maxDepth);
       const next = nextMilestone(best);
-      fit(this.nextText.setText(`${next} m: ${milestoneReward(next)}`), this.hudTextW);
-      const prev = prevMilestone(next);
-      this.nextBar.scaleX = Phaser.Math.Clamp((depth - prev) / (next - prev), 0, 1);
+      fit(this.nextText.setText(`${next} m: ${milestoneReward(next, this.hudNarrow)}`), this.hudTextW);
+      // the bar fills from where this run started (then from each milestone passed), so it
+      // moves from the first metre even below your best depth
+      if (this._barNext !== next || !Number.isFinite(this._barLo)) {
+        this._barLo = this._barNext === undefined || !Number.isFinite(this._barLo) ? (this.startRow ?? 0) : Math.min(this._barNext, depth);
+        this._barNext = next;
+      }
+      this.nextBar.scaleX = Phaser.Math.Clamp((depth - this._barLo) / Math.max(1, next - this._barLo), 0, 1);
       this.gauge.setDepth(depth).setBest(Math.max(this.S.bestDepth, this.maxDepth));
     }
     const g = Math.floor(this.runGems);
@@ -1618,12 +1636,13 @@ export class MineScene extends Phaser.Scene {
       if (this.lowFuelWarned < lvl) {
         this.lowFuelWarned = lvl;
         play('beep', { rate: lvl === 2 ? 1.3 : 1 });
-        if (lvl === 1 && this.firstRun) toast(this, 'Fuel low: the winch will pull you up', { y: this.toastY() + 90, color: C.gold });
+        if (lvl === 1 && this.firstRun) toast(this, 'Fuel low: the winch will pull you up', { y: this.toastY(), gap: 36, color: C.gold });
       }
       this.fuelBar.alpha = f < 0.1 ? 0.6 + Math.sin(this.clock * 18) * 0.4 : 1;
     } else this.fuelBar.alpha = 1;
     const od = this.overdrive > 0;
     this.odText.setVisible(od);
+    this.momLabel?.setVisible(!od); // the banner takes the label's place
     for (let i = 0; i < this.pips.length; i++) {
       this.pips[i].setVisible(!od).setAlpha(i < this.momentum ? 1 : 0.18);
     }

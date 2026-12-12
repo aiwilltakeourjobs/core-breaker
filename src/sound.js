@@ -27,6 +27,8 @@ export function initSound(g) {
 
 export const isMuted = () => cg.isMuted() || prefs.muted;
 export const isSiteMuted = () => !!cg.settings.muteAudio;
+/** The one wording for why sound is off, used on every screen (Round-2 fix 15). */
+export const muteNote = () => (isSiteMuted() ? 'Muted by site' : isMuted() ? 'Sound off' : '');
 
 export function toggleSound() {
   prefs.muted = !prefs.muted;

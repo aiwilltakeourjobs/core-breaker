@@ -1,8 +1,8 @@
 import Phaser from 'phaser';
 import cg from '@cg';
-import { C, tapSize } from '../config.js';
+import { C, tapSize, isTouch } from '../config.js';
 import { text, panel, button, switchRow } from '../ui.js';
-import { isMuted, isSiteMuted, toggleSound } from '../sound.js';
+import { isMuted, isSiteMuted, muteNote, toggleSound } from '../sound.js';
 
 // Pause: launched on top of the paused Mine scene. Mine listens for its own
 // 'pause'/'resume' events to call cg.gameplayStop/Start.
@@ -23,13 +23,18 @@ export class PauseScene extends Phaser.Scene {
     const w = Math.min(480, WIDTH - 24);
     const cx = WIDTH / 2;
     const bw = Math.min(320, w - 60);
-    const touch = cg.deviceType() !== 'desktop';
+    const touch = isTouch() || cg.deviceType() !== 'desktop';
+    // two short lines, each with an icon (Round-2 fix 17)
     const help = [
-      touch ? 'Tap below the pod to drill, beside it to steer, on it to stop. Or hold and drag.' : 'Arrow keys / WASD, or click below the pod to drill and on it to stop.',
-      'Break blocks back to back to fill MOMENTUM. Full bar = OVERDRIVE: a faster drill and +25% gems for a few seconds.',
-    ].join('\n\n');
-    const info = text(this, cx, 0, help, 18, C.dim, { wordWrap: { width: w - 56 }, align: 'center' });
-    const h = 28 + 56 + 24 + 72 + 14 + bh + 18 + info.height + 18 + bh + 26;
+      { icon: 'pod', line: touch ? 'Tap where you want to dig. Tap the pod to stop.' : 'Arrow keys, or click where you want to dig.' },
+      { icon: 'pips', line: 'Break blocks back to back for OVERDRIVE.' },
+    ];
+    const iconW = 40;
+    const lineW = w - 56 - iconW - 12;
+    const lines = help.map((hl) => text(this, 0, 0, hl.line, 20, C.text, { wordWrap: { width: lineW } }).setOrigin(0, 0.5).setDepth(1));
+    const rowHs = lines.map((t) => Math.max(44, t.height + 8));
+    const infoH = rowHs.reduce((a, b) => a + b, 0);
+    const h = 28 + 56 + 24 + 72 + 14 + bh + 18 + infoH + 18 + bh + 26;
     let y = HEIGHT / 2 - h / 2 + 28;
     panel(this, cx, HEIGHT / 2, w, h);
     text(this, cx, y + 28, 'Paused', 52, C.text);
@@ -46,9 +51,17 @@ export class PauseScene extends Phaser.Scene {
       this.scene.get('Mine').endRun('recall');
     }, { width: bw, height: bh, size: 26, color: 0x2a3b5c, textColor: '#e8f0ff' });
     y += bh + 18;
-    info.setOrigin(0.5, 0).setY(y).setDepth(1); // made before the panel (to measure it), so lift it above
-    y += info.height + 18;
-    switchRow(this, cx, y + bh / 2, w - 56, bh, 'Sound', () => !isMuted(), () => toggleSound(), () => (isSiteMuted() ? 'Muted by site' : ''));
+    // the help rows were made before the panel (to measure them), so they sit above it
+    const left = cx - (w - 56) / 2;
+    help.forEach((hl, i) => {
+      const ry = y + rowHs[i] / 2;
+      if (hl.icon === 'pod') this.add.image(left + iconW / 2, ry, 'pod').setDisplaySize(34, 34).setDepth(1);
+      else for (let k = 0; k < 3; k++) this.add.rectangle(left + 8 + k * 12, ry, 8, 18, 0xffc83d).setDepth(1);
+      lines[i].setPosition(left + iconW + 12, ry);
+      y += rowHs[i];
+    });
+    y += 18;
+    switchRow(this, cx, y + bh / 2, w - 56, bh, 'Sound', () => !isMuted(), () => toggleSound(), () => (isSiteMuted() ? muteNote() : ''));
     this.input.keyboard.on('keydown-ESC', (e) => !e.repeat && resume());
     this.input.keyboard.on('keydown-P', (e) => !e.repeat && resume());
   }

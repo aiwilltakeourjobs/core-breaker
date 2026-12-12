@@ -154,6 +154,17 @@ Drill Bit and Gem Polish have no level cap: they carry the endless Heartcore tai
 * **Milestones** at 10, 25, 50, 75, 100, 130, 170, 210, 250, 300, 340, 400, 460, 520, 580, 650, 720 and 800 m. The first time past one pays 8 ores' worth, and the HUD names the reward ("50 m: Prism zone", "75 m: Express Lift", "130 m: +… gems") with a short bar from the last milestone to the next. Upgrade unlocks sit on milestones (Engine and Magnet 25, Drones 50, Lift 75, Sensor 130, Coolant/Blast/Overclock 170, Reserve 340).
 * **"Only 1%", honestly.** No player data yet, so no made-up percentile. Results and the base show "Only 1% reach the core: you're X m away" (or the core badge). `src/rank.js` `percentileFor()` is the hook for a real percentile or CrazyGames leaderboard later.
 
+**Round 2: UI and input fixes.**
+* **Toasts** have two lanes. Short shouts (OVERDRIVE!, GEODE!, LUCKY) replace each other in the top lane. Messages and tips queue one at a time just below it, and the pod hint hides while a message shows.
+* **Tablet portrait base:** the Daily button joins the left HUD stack, the rig stands in the freed column with the logo centred above it, and the shop gets the rest of the height.
+* **Phones sideways:** HUD columns are `clamp(W × 0.17, 150, 180)` game px (34% of a 640×360 screen, was 37.5%), with short labels on narrow columns ("75 m: Upgrade", "CORE"). Recall shows "(R)" only with a keyboard and no touch screen.
+* **Input:** before the first block, a tap on or above the pod means "go". Closing a popup frees input at once. The shop list keeps its top spacing for the whole visit, so cards don't jump after the first buy.
+* **Portrait run:** a dark band behind the thumb buttons, so nothing hides under Pause.
+* **Shop:** an unaffordable price stays readable (gem in colour) with "need N" under it, and stat numbers are bigger on phones.
+* **Daily crate:** unlocks after run 2 (was 3) and opens by itself the first time, with a line saying a free crate comes every day.
+* **Results:** "2× Gems" explains itself ("Offered after a new best or a big haul"). "No gems this time" gets its own row.
+* **Sound:** one wording everywhere: "Muted by site", or "Sound off" when the player muted it.
+
 **Run camera (Round-1 fix).** The run screen has two cameras: the world camera zooms, the HUD camera does not. Desktop landscape zooms tiles up to 1.4× between slimmer HUD columns; landscape screens under 640 game px tall zoom out to show about 10 rows, with the pod higher up.
 
 | Tunable (`CFG`) | Value | Meaning |

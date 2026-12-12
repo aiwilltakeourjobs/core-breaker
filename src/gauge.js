@@ -23,13 +23,13 @@ export function prevMilestone(m) {
   return marks.length ? Math.max(...marks) : 0;
 }
 
-/** What reaching milestone `m` gives: a new zone, a new upgrade, or gems. */
-export function milestoneReward(m) {
-  if (m === CORE_DEPTH) return 'THE CORE';
+/** What reaching milestone `m` gives: a new zone, a new upgrade, or gems. `short` for narrow HUDs. */
+export function milestoneReward(m, short = false) {
+  if (m === CORE_DEPTH) return short ? 'CORE' : 'THE CORE';
   const zone = ZONES.find((z) => z.from === m && m > 0);
-  if (zone) return `${SHORT_NAMES[zone.id]} zone`;
+  if (zone) return short ? SHORT_NAMES[zone.id] : `${SHORT_NAMES[zone.id]} zone`;
   const up = UPGRADES.find((u) => u.unlock === m);
-  if (up) return up.name;
+  if (up) return short ? 'Upgrade' : up.name;
   if (m > CORE_DEPTH) return 'new best';
   return `+${fmt(milestoneGems(m))} gems`;
 }
@@ -39,7 +39,7 @@ export function milestoneReward(m) {
  * @param o { x, y, len, vertical, labels, best, add } x/y = start of the bar (top or left).
  *          `add(obj)` registers each object (e.g. the HUD list); returns the object.
  */
-export function depthGauge(scene, { x, y, len, vertical = true, labels = true, best = 0, thick = 16, add = (o) => o }) {
+export function depthGauge(scene, { x, y, len, vertical = true, labels = true, best = 0, thick = 16, narrow = false, add = (o) => o }) {
   const parts = [];
   const put = (o) => (parts.push(o), add(o));
   const pos = (d) => (Phaser.Math.Clamp(d, 0, CORE_DEPTH) / CORE_DEPTH) * len;
@@ -103,7 +103,7 @@ export function depthGauge(scene, { x, y, len, vertical = true, labels = true, b
   if (labels) {
     put(
       vertical
-        ? text(scene, x + thick + 8, cp.y + 2, `CORE ${CORE_DEPTH} m`, 17, '#ff9ae8').setOrigin(0, 0.5)
+        ? text(scene, x + thick + 8, cp.y + 2, narrow ? 'CORE' : `CORE ${CORE_DEPTH} m`, 17, '#ff9ae8').setOrigin(0, 0.5)
         : text(scene, cp.x, y - 14, 'CORE', 17, '#ff9ae8'),
     );
   }
