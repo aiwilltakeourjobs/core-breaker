@@ -54,7 +54,9 @@ export class MineScene extends Phaser.Scene {
     this.sealHit = new Set(); // seal rows already broken through (the effect plays once per row)
     this.gems = [];
     this.liquids = [];
-    this.runGems = 0; // whole gems collected this run
+    this.runGems = 0; // everything earned this run, as "This run" shows it (ore, milestones, depth, rubble)
+    this.liveDepth = 0; // the depth bonus part of runGems (its own results row)
+    this.liveRubble = 0; // the rubble part of runGems (its own results row)
     this.haul = new Map(); // where the gems came from: label -> { n, gems } (results breakdown)
     this._barNext = undefined; // the next-milestone bar starts from this run's start
     this.blocksBroken = 0;
@@ -976,7 +978,13 @@ export class MineScene extends Phaser.Scene {
   onArrive() {
     const d = this.depthOf(this.gy);
     if (d > this.maxDepth) {
+      // the depth bonus counts as each new metre is dug, so "This run" matches the results card
+      let bonus = 0;
+      for (let k = this.maxDepth + 1; k <= d; k++) bonus += CFG.depthBonus * oreValue(k) * fx.gemMult(this.L);
+      this.liveDepth += bonus;
+      this.runGems += bonus;
       this.maxDepth = d;
+      this.updateHud();
       // a toast for milestones past your best (not every metre)
       if (d > this.S.bestDepth && MILESTONES.includes(d)) this.reachMilestone(d);
       if (d >= CORE_DEPTH && !this.S.core) this.reachCore();
@@ -1078,6 +1086,10 @@ export class MineScene extends Phaser.Scene {
     this.tweens.add({ targets: ghost, scale: S_TILE * 1.18, alpha: 0, duration: 90, onComplete: () => ghost.destroy() });
     this.destroyCell(cell);
     this.blocksBroken++;
+    // rubble: every broken block pays a little (worth more deeper down), counted live too
+    const rubble = CFG.rubbleGems * CFG.valueGrowth ** Math.max(0, this.depthOf(cell.r)) * fx.gemMult(this.L) * fx.collect(this.L);
+    this.liveRubble += rubble;
+    this.runGems += rubble;
 
     this.nextTint = tint;
     const heavy = cell.kind === 'hard' || cell.kind === 'wall' || cell.kind === 'seal' || cell.kind === 'core' || cell.kind === 'geode';
@@ -1622,7 +1634,7 @@ export class MineScene extends Phaser.Scene {
     const g = Math.floor(this.runGems);
     if (force || g !== this._hudGems) {
       this._hudGems = g;
-      fit(this.gemText.setText(fmt(this.runGems)), this.gemTextW);
+      fit(this.gemText.setText(fmt(g)), this.gemTextW); // rounded down: never more than the card pays
     }
     const f = Phaser.Math.Clamp(this.fuel / this.tank, 0, 1);
     // never draw an empty bar while there is still fuel (the run ends at FUEL_EMPTY)
@@ -1672,15 +1684,13 @@ export class MineScene extends Phaser.Scene {
     const S = this.S;
     const activeSec = this.clock;
     const droneGems = Math.round(S.incomeRate * (S.upgrades.drones ? CFG.droneShare * S.upgrades.drones * fx.droneMul(S.upgrades) : 0) * (activeSec + CFG.recallTime + CFG.shopTime));
-    // rubble: every broken block pays a little (worth more deeper down), so no run pays 0
-    const midDepth = (this.startRow + this.maxDepth) / 2;
-    const rubble = this.blocksBroken > 0 ? Math.max(1, Math.round(this.blocksBroken * CFG.rubbleGems * CFG.valueGrowth ** midDepth * fx.gemMult(this.L) * fx.collect(this.L))) : 0;
-    this.runGems = Math.round(this.runGems);
-    let depthBonus = 0;
-    for (let d = this.startRow + 1; d <= this.maxDepth; d++) depthBonus += CFG.depthBonus * oreValue(d) * fx.gemMult(this.L);
-    depthBonus = Math.round(depthBonus);
+    // depth bonus and rubble were counted into runGems live (onArrive, breakCell); split them
+    // back out for their results rows, so nothing is counted twice
+    const rubble = this.blocksBroken > 0 ? Math.max(1, Math.round(this.liveRubble)) : 0;
+    const depthBonus = Math.round(this.liveDepth);
+    const oreGems = Math.max(0, Math.round(this.runGems - this.liveRubble - this.liveDepth)); // ore, geodes, milestones
     const newMetres = Math.max(0, this.maxDepth - this.startRow);
-    const total = this.runGems + rubble + depthBonus + droneGems;
+    const total = oreGems + rubble + depthBonus + droneGems;
     let breakdown = [...this.haul.entries()].map(([label, h]) => ({ label, n: h.n, gems: h.gems }));
     if (depthBonus) breakdown.push({ label: 'Depth', n: newMetres, unit: 'm', gems: depthBonus });
     if (rubble) breakdown.push({ label: 'Rubble', n: this.blocksBroken, unit: 'blocks', gems: rubble });
@@ -1703,7 +1713,7 @@ export class MineScene extends Phaser.Scene {
     writeSave();
     this.finalDepth = this.maxDepth;
     this.depthText.setText(`${this.maxDepth} m`);
-    const result = { reason, depth: this.maxDepth, start: this.startRow, gems: this.runGems, rubble, depthBonus, droneGems, total, breakdown, newBest, overdrives: this.overdrives, blocks: this.blocksBroken, activeSec, core: !!S.core };
+    const result = { reason, depth: this.maxDepth, start: this.startRow, gems: oreGems, rubble, depthBonus, droneGems, total, breakdown, newBest, overdrives: this.overdrives, blocks: this.blocksBroken, activeSec, core: !!S.core };
 
     // winch ride: sputter, then race up to the surface
     play(reason === 'fuel' ? 'winch' : 'whoosh');
