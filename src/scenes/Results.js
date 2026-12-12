@@ -96,7 +96,7 @@ export class ResultsScene extends Phaser.Scene {
     this.totalText = text(this, 30, top + yTotal, '0', 56, C.cyan);
     box.add(this.totalText);
     box.add(fit(text(this, 0, top + yStats, `Blocks ${r.blocks}   ·   Overdrives ${r.overdrives}`, 20, C.text), bw - 40));
-    box.add(fit(text(this, 0, top + yHelp, 'Overdrive: break blocks back to back to fill Momentum', 17, C.dim), bw - 40));
+    box.add(fit(text(this, 0, top + yHelp, 'Break blocks back to back for Overdrive', 20, C.dim), bw - 40));
     this.shown = 0;
     this.tweens.addCounter({
       from: 0,

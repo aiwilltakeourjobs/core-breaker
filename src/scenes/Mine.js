@@ -195,7 +195,9 @@ export class MineScene extends Phaser.Scene {
       this.zoom = Phaser.Math.Clamp(this.H / (TILE * 10), 0.72, 1);
     } else {
       this.hudCol = 196;
-      this.zoom = Phaser.Math.Clamp((this.W - 2 * this.hudCol - 16) / field, 1, 1.4);
+      // fit the whole field between the HUD columns: bigger tiles on desktop, smaller on
+      // tablets (still ~45 CSS px there), so nothing hides under the HUD
+      this.zoom = Phaser.Math.Clamp((this.W - 2 * this.hudCol - 16) / field, view.css >= 1 ? 0.66 : 0.8, 1.4);
     }
     this.cameras.main.setZoom(this.zoom);
     this.hudCam.setSize(this.W, this.H);
@@ -364,7 +366,7 @@ export class MineScene extends Phaser.Scene {
       hpMult = 1;
     } else if (kind === 'geode') {
       key = 'greystone_ruby';
-      tint = 0xffd6f2;
+      tint = 0xff8fe0;
       hpMult = 2.5;
     } else {
       def = z.blocks[kind];
@@ -398,9 +400,14 @@ export class MineScene extends Phaser.Scene {
       if (kind !== 'ore' || R() < 0.5) this.tweens.add({ targets: cell.over, alpha: a * 0.4, duration: 700 + R() * 600, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     }
     if (kind === 'geode') {
-      cell.over = this.add.image(x, y, 'glow').setDisplaySize(TILE * 1.7, TILE * 1.7).setBlendMode('ADD').setTint(0xff5fd0).setAlpha(0.55);
+      // a bright pink glow and a ruby on the rock, so it reads as treasure at a glance
+      cell.over = this.add.image(x, y, 'glow').setDisplaySize(TILE * 2, TILE * 2).setBlendMode('ADD').setTint(0xff4fd0).setAlpha(0.85);
       this.tileLayer.add(cell.over);
-      this.tweens.add({ targets: cell.over, scale: cell.over.scale * 1.15, alpha: 0.3, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      this.tweens.add({ targets: cell.over, scale: cell.over.scale * 1.15, alpha: 0.45, duration: 650, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      cell.gem = this.add.image(x, y, 'ore_ruby').setTint(0xff9ae8);
+      cell.gem.setScale((TILE * 0.62) / Math.max(cell.gem.width, cell.gem.height));
+      this.tileLayer.add(cell.gem);
+      this.tweens.add({ targets: cell.gem, angle: { from: -8, to: 8 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     }
     if (kind === 'core') {
       cell.over = this.add.image(x, y, 'glow').setDisplaySize(TILE * 1.6, TILE * 1.6).setBlendMode('ADD').setTint(0xff4fd8).setAlpha(0.6);
@@ -418,6 +425,7 @@ export class MineScene extends Phaser.Scene {
     if (!cell || cell === 'wall') return;
     cell.img?.destroy();
     cell.over?.destroy();
+    cell.gem?.destroy();
     cell.crack?.destroy();
   }
 
@@ -566,7 +574,7 @@ export class MineScene extends Phaser.Scene {
     const pw = this.hudCol - 20;
     const lx = this.hudCol / 2;
     const rx = W - this.hudCol / 2;
-    const bh = Math.max(64, tapSize());
+    const bh = Math.max(tapSize(), Math.ceil(56 / view.css)); // ~56 CSS px: a normal button on tablets
     this.hudTop = 0;
     this.hudTextW = pw - 16;
     this.gemTextW = pw - 70;
@@ -587,8 +595,9 @@ export class MineScene extends Phaser.Scene {
     // left, bottom: Recall, and Blast above it
     const by = H - 12 - bh / 2;
     const recallLabel = cg.deviceType() === 'desktop' ? 'Recall (R)' : 'Recall'; // no key hint on touch devices
-    this.recallBtn = hud(button(this, lx, by, recallLabel, () => this.endRun('recall'), { width: pw, height: bh, size: 24, color: 0x2a3b5c, textColor: '#e8f0ff' }));
-    this.blastBtn = hud(button(this, lx, by - bh - 10, `Blast ×${this.blasts}`, () => this.blast(), { width: pw, height: bh, size: 24, color: 0xe8453c, textColor: '#ffffff' }));
+    const btnW = Math.min(pw, Math.ceil(180 / view.css)); // no wider than ~180 CSS px
+    this.recallBtn = hud(button(this, lx, by, recallLabel, () => this.endRun('recall'), { width: btnW, height: bh, size: 24, color: 0x2a3b5c, textColor: '#e8f0ff' }));
+    this.blastBtn = hud(button(this, lx, by - bh - 10, `Blast ×${this.blasts}`, () => this.blast(), { width: btnW, height: bh, size: 24, color: 0xe8453c, textColor: '#ffffff' }));
     // right: gems this run
     hud(plate(this, rx, 52, pw, 80, { alpha: 0.85 }));
     hud(text(this, rx, 28, 'THIS RUN', 17, C.dim));

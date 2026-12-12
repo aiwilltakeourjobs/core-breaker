@@ -124,7 +124,7 @@ export const UPGRADES = [
   { id: 'fuel', summary: 'Longer runs', name: 'Fuel Tank', base: 15, growth: 1.55, max: 25, unlock: 0, desc: '+3 fuel' },
   { id: 'polish', summary: 'More gems from ore', name: 'Gem Polish', base: 25, growth: 1.5, max: 999, unlock: 0, desc: '+20% gem value' },
   { id: 'engine', summary: 'Move faster', name: 'Treads', base: 40, growth: 1.55, max: 10, unlock: 20, desc: '+10% move speed' },
-  { id: 'magnet', summary: 'More gems, quicker pickup', name: 'Gem Magnet', base: 50, growth: 1.6, max: 8, unlock: 20, desc: '+5% gems, pulls gems in sooner' },
+  { id: 'magnet', summary: 'Bonus gems, wider pull', name: 'Gem Magnet', base: 50, growth: 1.6, max: 8, unlock: 20, desc: '+5% gems, pulls gems in sooner' },
   { id: 'drones', summary: 'Earn gems while away', name: 'Drone Bay', base: 120, growth: 1.85, max: 10, unlock: 50, desc: '+1 drone (mines offline)' },
   { id: 'elevator', summary: 'Start each run deeper', name: 'Express Lift', base: 200, growth: 2.1, max: 6, unlock: 60, desc: 'Start deeper each run' },
   { id: 'storage', summary: 'Drones store more while away', name: 'Drone Cargo', base: 400, growth: 1.8, max: 10, unlock: 100, desc: '+1 h offline storage' },

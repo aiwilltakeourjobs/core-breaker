@@ -35,7 +35,8 @@ export function depthGauge(scene, { x, y, len, vertical = true, labels = true, b
     g.fillStyle(z.glow, 0.85);
     if (vertical) g.fillRect(x, y + a, thick, b - a - 1);
     else g.fillRect(x + a, y, b - a - 1, thick);
-    if (labels) {
+    // a short last segment on a vertical bar: the CORE label sits there instead
+    if (labels && !(vertical && i === ZONES.length - 1 && b - a < 44)) {
       const mid = (a + b) / 2;
       const t = vertical
         ? text(scene, x + thick + 8, y + mid, SHORT_NAMES[z.id] || z.name, 17, C.dim).setOrigin(0, 0.5)

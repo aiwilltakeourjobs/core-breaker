@@ -35,7 +35,7 @@ function layoutFor(W, H, S) {
   L.listH = (S.upgrades.drill === 0 && S.stats.runs >= 1 ? 40 : 8) + shownN * (L.cardH + 8) + (locked ? 64 : 0);
 
   if (L.portrait) {
-    const top = clamp(Math.max(H - 380, H * 0.5), 545, 680); // the shop panel starts here (tall screens: more shop, less sky)
+    const top = clamp(Math.min(H - 380, H * 0.5), 545, 680); // the shop panel starts here (tall screens: more shop, less sky)
     L.digY = top - 78;
     L.hintY = top - 14;
     L.groundY = top - 156;
@@ -100,9 +100,23 @@ function layoutFor(W, H, S) {
     const iconsLeft = Math.min(...L.icons.map((i) => i.x)) - icon / 2 - 12;
     const left = PAD + L.gw + 12;
     const spots = [fitIn(L.rigX, L.hudBottom + 8, L.beamTop - 8, L.areaW - 2 * PAD), fitIn((left + iconsLeft) / 2, PAD, L.hudBottom, iconsLeft - left)];
-    if (!L.portrait) spots.push(fitIn(PAD + L.gw / 2, L.hudBottom + 8, L.groundY - 8, L.gw));
-    const best = spots.reduce((a, b) => (b.scale > a.scale ? b : a));
-    L.titlePos = best.scale >= 0.42 ? best : null;
+    if (!L.portrait) {
+      // under the HUD on the left, but only in the space left of the rig's legs
+      const sideW = Math.min(L.gw, L.rigX - 100 * L.rigScale - 14 - PAD);
+      if (sideW > 120) spots.push(fitIn(PAD + sideW / 2, L.hudBottom + 8, L.groundY - 8, sideW));
+    }
+    // small phones: beside the rig's legs, left or right
+    const legL = L.rigX - 100 * L.rigScale - 10;
+    const legR = L.rigX + 100 * L.rigScale + 10;
+    spots.push(fitIn((PAD + legL) / 2, L.hudBottom + 8, L.groundY - 8, legL - PAD));
+    if (!drones) spots.push(fitIn((legR + L.areaW - PAD) / 2, L.hudBottom + 8, L.groundY - 8, L.areaW - PAD - legR)); // drones hover there
+    let best = spots.reduce((a, b) => (b.scale > a.scale ? b : a));
+    // last resort (small landscape screens): on the dirt band between the ground and DIG
+    if (best.scale < 0.5 && !L.portrait) {
+      const dirt = fitIn(L.areaW / 2, Math.max(L.groundY, L.hudBottom) + 8, L.digY - 52, L.areaW - 2 * PAD);
+      if (dirt.scale > best.scale) best = dirt;
+    }
+    L.titlePos = best.scale >= 0.4 ? best : null;
   }
   return L;
 }
@@ -358,7 +372,7 @@ export class BaseScene extends Phaser.Scene {
       case 'engine': return `Speed +${L.engine * 10}% → +${n.engine * 10}%`;
       case 'magnet': return `Gems +${pct(fx.collect(L) - 1)} → +${pct(fx.collect(n) - 1)}`;
       case 'drones': return `Drones ${L.drones} → ${n.drones}`;
-      case 'elevator': return `Start at ${pct(fx.liftPct(L))} → ${pct(fx.liftPct(n))} of best`;
+      case 'elevator': return `Start depth ${pct(fx.liftPct(L))} → ${pct(fx.liftPct(n))}`;
       case 'storage': return `Offline cap ${fx.capH(L)} h → ${fx.capH(n)} h`;
       case 'lucky': return `Chance ${pct(fx.crit(L))} → ${pct(fx.crit(n))}`;
       case 'hull': return `Hazard cost −${pct(fx.hull(L))} → −${pct(fx.hull(n))}`;
@@ -383,21 +397,23 @@ export class BaseScene extends Phaser.Scene {
     const c = this.add.container(LIST_X + SHOP_W / 2, y + CH / 2);
     c.add(plate(this, 0, 0, SHOP_W - 20, CH, { tint: can ? 0x34507f : 0x1b2740, alpha: 1 }));
     if (can) c.add(this.add.graphics().lineStyle(2, 0xffc83d, 0.8).strokeRoundedRect(-SHOP_W / 2 + 11, -CH / 2 + 1, SHOP_W - 22, CH - 2, 10));
-    const ix = -SHOP_W / 2 + 54;
+    const narrow = SHOP_W < 460;
+    const br = narrow ? 24 : 30; // badge radius
+    const ix = -SHOP_W / 2 + 18 + br;
     // one style for every icon: a white glyph on a round badge coloured by upgrade kind
     const badge = ICON_BADGE[u.id] ?? 0x5b7cfa;
-    c.add(this.add.circle(ix, 2, 31, 0x0a0f1c, 0.6));
-    c.add(this.add.circle(ix, 0, 30, badge).setStrokeStyle(3, Phaser.Display.Color.IntegerToColor(badge).lighten(25).color));
+    c.add(this.add.circle(ix, 2, br + 1, 0x0a0f1c, 0.6));
+    c.add(this.add.circle(ix, 0, br, badge).setStrokeStyle(3, Phaser.Display.Color.IntegerToColor(badge).lighten(25).color));
     const glyph = (dx, dy, col) => {
       const im = this.add.image(ix + dx, dy, iconKey(u.id));
-      im.setScale(38 / Math.max(im.width, im.height)).setTint(col).setTintMode(Phaser.TintModes.FILL);
+      im.setScale((br * 1.27) / Math.max(im.width, im.height)).setTint(col).setTintMode(Phaser.TintModes.FILL);
       return im;
     };
     c.add([glyph(0, 2, 0x0a0f1c).setAlpha(0.35), glyph(0, 0, 0xffffff)]);
     // narrow lists get a narrower Buy button; text shrinks to fit what is left
-    const buyW = SHOP_W < 500 ? 124 : 150;
+    const buyW = narrow ? 108 : SHOP_W < 500 ? 124 : 150;
     const buyX = SHOP_W / 2 - 14 - buyW / 2;
-    const tx = -SHOP_W / 2 + 100;
+    const tx = ix + br + 14;
     const textW = buyX - buyW / 2 - 10 - tx;
     // name + level, then a plain summary ("+ Faster drilling"), then the numbers
     const row = big ? [-32, 2, 32] : [-27, 3, 29];
@@ -596,13 +612,14 @@ export class BaseScene extends Phaser.Scene {
   openSettings() {
     const S = this.S;
     const bh = Math.max(60, this.lay.tap);
-    const step = bh + 10;
+    const short = this.lay.H < 560; // phones held sideways: no stats line, tighter rows
+    const step = bh + (short ? 6 : 10);
     const rows = 4;
-    const h = 72 + rows * step + bh + 70;
+    const h = (short ? 60 : 72) + rows * step + bh + (short ? 24 : 70);
     this.modal(520, h, (box, close, w) => {
-      let y = -h / 2 + 44;
-      box.add(text(this, 0, y, 'Settings', 36, C.text));
-      y += 36 + bh / 2;
+      let y = -h / 2 + (short ? 34 : 44);
+      box.add(text(this, 0, y, 'Settings', short ? 30 : 36, C.text));
+      y += (short ? 30 : 36) + bh / 2;
       const rw = w - 60;
       const add = (o) => (box.add(o), (y += step), o);
       add(switchRow(this, 0, y, rw, bh, 'Music', () => S.settings.music !== false, (v) => {
@@ -631,7 +648,7 @@ export class BaseScene extends Phaser.Scene {
       }, { width: half, height: bh, size: 24, color: 0x2a3b5c, textColor: '#e8f0ff' }));
       box.add(button(this, half / 2 + 6, y, 'Close', close, { width: half, height: bh, size: 24 }));
       y += bh / 2 + 26;
-      box.add(fit(text(this, 0, y, `Runs ${S.stats.runs} · Blocks ${fmt(S.stats.blocks)} · Lifetime ${fmt(S.lifetimeGems)} gems`, 17, C.dim), w - 40));
+      if (!short) box.add(fit(text(this, 0, y, `Runs ${S.stats.runs} · Blocks ${fmt(S.stats.blocks)} · Lifetime ${fmt(S.lifetimeGems)} gems`, 17, C.dim), w - 40));
     });
   }
 
