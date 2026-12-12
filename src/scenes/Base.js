@@ -8,6 +8,8 @@ import { play } from '../sfx.js';
 import { text, panel, plate, button, iconButton, soundToggle, toast, fit } from '../ui.js';
 import { playMusic, setMusicEnabled } from '../music.js';
 import { iconKey } from '../textures.js';
+import { depthGauge } from '../gauge.js';
+import { CORE_DEPTH } from '../data/balance.js';
 
 const LIST_X = 6000; // the shop list lives off-screen, seen through its own camera
 const PAD = 16;
@@ -62,12 +64,12 @@ function layoutFor(W, H, S) {
   }
   // HUD rows (gems, best depth, daily, drone income), then what is left for the rig
   L.gemsY = 51;
-  L.bestY = 116;
+  L.bestY = 120; // best depth + the compact road-to-the-core strip (56 tall)
   // portrait: the Daily button sits on the best-depth row, so that plate gives way
   L.bestW = L.portrait && daily ? Math.min(L.gw, L.dailyBtn.x - L.dailyBtn.w / 2 - 10 - PAD) : L.gw;
   const dailyBottom = daily ? L.dailyBtn.y + Math.max(58, tap) / 2 : 0;
-  L.dronesY = Math.max(138, dailyBottom) + 22;
-  L.hudBottom = drones ? L.dronesY + 14 : Math.max(138, dailyBottom);
+  L.dronesY = Math.max(148, dailyBottom) + 22;
+  L.hudBottom = drones ? L.dronesY + 14 : Math.max(148, dailyBottom);
   L.iconsBottom = Math.max(...L.icons.map((i) => i.y)) + icon / 2;
   // rig: biggest scale (and an x) at which it clears the HUD
   for (let rs = 1; rs >= 0.5; rs -= 0.05) {
@@ -201,8 +203,10 @@ export class BaseScene extends Phaser.Scene {
     this.gemIcon = this.add.image(PAD + 34, L.gemsY, 'gem-ui');
     this.gemText = fit(text(this, gx + 14, L.gemsY, fmt(S.gems), 40, C.cyan), L.gw - 90);
     // best depth
-    plate(this, PAD + L.bestW / 2, L.bestY, L.bestW, 44);
-    fit(text(this, PAD + L.bestW / 2, L.bestY, `Best depth  ${S.bestDepth} m`, 22, C.gold), L.bestW - 20);
+    plate(this, PAD + L.bestW / 2, L.bestY, L.bestW, 56);
+    const bestLabel = S.core ? `★ Core reached · Best ${fmt(S.bestDepth)} m` : `Best ${fmt(S.bestDepth)} m  ·  Core ${CORE_DEPTH} m`;
+    fit(text(this, PAD + L.bestW / 2, L.bestY - 11, bestLabel, 20, C.gold), L.bestW - 20);
+    depthGauge(this, { x: PAD + 14, y: L.bestY + 10, len: L.bestW - 44, vertical: false, labels: false, best: S.bestDepth, thick: 8 }).setDepth(S.bestDepth);
     // title on the first visits
     if (L.titlePos) {
       const t = this.add.container(L.titlePos.x, L.titlePos.y, [

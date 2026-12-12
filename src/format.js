@@ -4,7 +4,7 @@ const SUFFIX = ['', 'K', 'M', 'B', 'T'];
 export function fmt(n) {
   if (!Number.isFinite(n)) return '∞';
   if (n < 0) return '-' + fmt(-n);
-  if (n < 1000) return n < 10 && n % 1 ? n.toFixed(1).replace(/\.0$/, '') : Math.floor(n).toString();
+  if (n < 1000) return Math.round(n).toString(); // gems are whole numbers
   let tier = Math.floor(Math.log10(n) / 3);
   const scaled = n / 10 ** (tier * 3);
   const s = scaled >= 100 ? scaled.toFixed(0) : scaled >= 10 ? scaled.toFixed(1) : scaled.toFixed(2);

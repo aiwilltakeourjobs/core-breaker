@@ -8,7 +8,7 @@ export const CFG = {
   minBreak: 0.07, // a block never breaks faster than this
   sideBlocks: 0.6, // (sim) extra blocks dug sideways per metre
   steer: 1.25, // (sim) effective ore-rate multiplier from steering toward ore
-  baseCollect: 0.8, // (sim) share of gems collected without magnet
+  rubbleGems: 0.2, // gems per broken block at 0 m (grows with depth like ore); no run pays 0
   hpGrowth: 1.023, // block HP multiplier per metre
   valueGrowth: 1.02, // gem value multiplier per metre
   oreGems: 2.5, // gems from one common ore at 0 m
@@ -31,6 +31,12 @@ export const CFG = {
 };
 
 export const RARE_MULT = 6;
+
+// The goal: the planet's core, at the bottom of The Heartcore. Picked with
+// tools/balance-sim.mjs (see docs/DESIGN.md): about 40 min for the sim's efficient
+// player, so roughly 45-60 min for a typical one. Digging continues past it (best depth).
+export const CORE_DEPTH = 800;
+export const MILESTONES = [25, 50, 100, 150, 200, 250, 300, 350, 450, 550, 600, 700, 750, 800];
 
 // Visual keys refer to textures loaded in Preload (Kenney Voxel Pack tiles).
 // `tint` multiplies the tile colour to give each zone its own palette.
@@ -118,7 +124,7 @@ export const UPGRADES = [
   { id: 'fuel', name: 'Fuel Tank', base: 15, growth: 1.55, max: 25, unlock: 0, desc: '+3 fuel' },
   { id: 'polish', name: 'Gem Polish', base: 25, growth: 1.5, max: 999, unlock: 0, desc: '+20% gem value' },
   { id: 'engine', name: 'Treads', base: 40, growth: 1.55, max: 10, unlock: 20, desc: '+10% move speed' },
-  { id: 'magnet', name: 'Gem Magnet', base: 50, growth: 1.6, max: 8, unlock: 20, desc: 'Bigger pickup radius' },
+  { id: 'magnet', name: 'Gem Magnet', base: 50, growth: 1.6, max: 8, unlock: 20, desc: '+5% gems, pulls gems in sooner' },
   { id: 'drones', name: 'Drone Bay', base: 120, growth: 1.85, max: 10, unlock: 50, desc: '+1 drone (mines offline)' },
   { id: 'elevator', name: 'Express Lift', base: 200, growth: 2.1, max: 6, unlock: 60, desc: 'Start deeper each run' },
   { id: 'storage', name: 'Drone Cargo', base: 400, growth: 1.8, max: 10, unlock: 100, desc: '+1 h offline storage' },
@@ -139,7 +145,7 @@ export const fx = {
   fuel: (L) => CFG.baseFuel + 3 * L.fuel,
   gemMult: (L) => 1 + 0.2 * L.polish + (L.polish >= 10 ? 0.5 : 0) + (L.polish >= 20 ? 1 : 0),
   moveTime: (L) => CFG.moveTime / (1 + 0.1 * L.engine),
-  collect: (L) => Math.min(1, CFG.baseCollect + 0.025 * L.magnet),
+  collect: (L) => 1 + 0.05 * L.magnet, // every gem is collected (they fly to the pod); Magnet adds value
   magnetRadius: (L) => 1 + 0.5 * L.magnet, // tiles
   drones: (L) => L.drones,
   liftPct: (L) => [0, 0.2, 0.35, 0.5, 0.6, 0.7, 0.75][L.elevator] ?? 0.75,

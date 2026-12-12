@@ -21,6 +21,7 @@ import { BaseScene } from './scenes/Base.js';
 import { MineScene } from './scenes/Mine.js';
 import { PauseScene } from './scenes/Pause.js';
 import { ResultsScene } from './scenes/Results.js';
+import { CoreScene } from './scenes/Core.js';
 import './style.css';
 
 async function boot() {
@@ -48,7 +49,7 @@ async function boot() {
       ...size,
     },
     input: { activePointers: 2 },
-    scene: capture ? [BootScene, PreloadScene, CoverScene] : [BootScene, PreloadScene, BaseScene, MineScene, PauseScene, ResultsScene],
+    scene: capture ? [BootScene, PreloadScene, CoverScene] : [BootScene, PreloadScene, BaseScene, MineScene, PauseScene, ResultsScene, CoreScene],
     callbacks: { preBoot: (g) => capture && g.registry.set('firstScene', 'Cover') },
   });
   initSound(game);

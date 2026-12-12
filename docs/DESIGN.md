@@ -138,6 +138,10 @@ Drill Bit and Gem Polish have no level cap: they carry the endless Heartcore tai
 
 ## 5. Fuel, gems and pricing balance
 
+**The core (goal).** `CORE_DEPTH = 800` m, two rows of glowing core rock 100 m into The Heartcore. The sim's efficient player (cheapest upgrade first, no ads) reaches it at about **38–39 min, run 23**; a typical player who shops less well lands around 45–60 min. Reaching it shows the Core screen ("You reached the core! You're in the 1%", badge, best depth, runs, time played); digging then continues for best depth. The run HUD shows a depth gauge (5 zones, best-depth tick, the core) and the next milestone; the base shows a compact strip.
+
+**Early payouts (Round-1 fix).** Every broken block now pays a little rubble (`rubbleGems` = 0.2 at 0 m, growing with depth like ore), every gem flies to the pod (nothing fades away; Gem Magnet now adds +5% gems per level and pulls them in sooner), and the first run puts ore right under the pod at 3, 6 and 12 m. A first run drilled straight down pays ~80–125 gems against a 12-gem first upgrade, and no run pays 0. Gems are whole numbers everywhere: each drop is split into whole pieces, and the results card lists ore types, rubble and drones that add up to the total.
+
 | Tunable (`CFG`) | Value | Meaning |
 |---|---|---|
 | `baseFuel` | 22 | Starting tank (≈ 20 s of motor time) |
@@ -215,11 +219,11 @@ One key, `cb_save`, holding a JSON string (about 1 KB, far under the 1 MB limit)
 
 ```jsonc
 {
-  "v": 1,                        // schema version: migrate(save) upgrades older versions step by step
+  "v": 2,                        // schema version (v2: whole gems, `core`, `tips`): migrate(save) upgrades older versions step by step
   "seed": 918273,                // per-save RNG seed for mine generation
   "createdAt": 1765530000000,
   "lastSeen": 1765531234000,     // ms epoch, for offline earnings
-  "gems": 1234.5,                // float; can reach 1e15+, JSON numbers are fine up to 1e308
+  "gems": 1234,                  // whole number; can reach 1e15+, JSON numbers are fine up to 1e308
   "lifetimeGems": 98765.4,
   "bestDepth": 312,              // integer metres: the future leaderboard value
   "bestDepthAt": 1765531200000,
@@ -352,6 +356,6 @@ Captured from a scripted demo (`?capture=video`): fixed seed, upgraded save, no 
 1. **Art style:** approve the recommended flat-vector Kenney set (ASSETS.md, "Decision") over the pixel-art alternative? Note: GAMES-TODO still says "Neon code-drawn art" for Core Breaker; this plan follows the newer "real assets plus code juice" rule instead.
 2. **Rewarded ads beyond 2× gems:** add "2× offline earnings" on the welcome-back popup later? It is common and good for revenue, but it is a second rewarded placement.
 3. **Name check:** keep "Core Breaker"? We should search CrazyGames for similar titles before making the covers.
-4. **Endless Heartcore vs a "core reached" ending at 1,000 m**, for example with credits plus a prestige option in v1.1. The current plan is endless depth now and prestige considered later.
+4. **Prestige after the core.** The core at 800 m is the goal and digging stays endless afterwards. A "start over with a bonus" option is left for later.
 5. **Music:** Kevin MacLeod tracks (CC BY 4.0, strong theme fit, but widely heard) or the CC0 OpenGameArt pair (credit-free, less polished)?
 6. **CraftPix crystals for Zone 2:** OK to use them (it needs a CraftPix sign-in by you, and we ship only the PNGs), or tint Kenney glass and ice instead?

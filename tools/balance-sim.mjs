@@ -19,7 +19,7 @@ const MINUTES = Number(args[args.indexOf('--minutes') + 1]) || 75;
 
 // ---------------------------------------------------------------- tunables
 // The numbers live in src/data/balance.js (shared with the game).
-import { CFG, ZONES, UPGRADES, RARE_MULT, cost, fx } from '../src/data/balance.js';
+import { CFG, ZONES, UPGRADES, RARE_MULT, CORE_DEPTH, cost, fx } from '../src/data/balance.js';
 export { CFG, ZONES, UPGRADES };
 
 // Overrides for quick tuning:  --set hpGrowth=1.02 --set drill.growth=1.4
@@ -55,7 +55,7 @@ function playRun(L, deepest) {
     rowFuel = rowT * fx.burn(L) + blocksPerRow * z.hazard * z.hazardFuel * (1 - fx.hull(L));
     const oreP = Math.min(0.6, z.ore * CFG.steer * fx.oreMult(L));
     const expOre = oreP + z.rare * CFG.steer * fx.oreMult(L) * RARE_MULT;
-    rowGems = blocksPerRow * expOre * oreValue(d) * fx.gemMult(L) * fx.collect(L) * (1 + fx.crit(L) * 2);
+    rowGems = blocksPerRow * (expOre * oreValue(d) * (1 + fx.crit(L) * 2) + CFG.rubbleGems * CFG.valueGrowth ** d) * fx.gemMult(L) * fx.collect(L);
     if (fuel < rowFuel) {
       if (!reserveUsed && fx.reserve(L) > 0) { reserveUsed = true; fuel += tank * fx.reserve(L); continue; }
       break;
@@ -71,6 +71,7 @@ function simulate(minutes) {
   let gems = 0, deepest = 0, time = 0, run = 0;
   const purchases = [], zoneTimes = {}, runs = [];
   zoneTimes[ZONES[0].id] = 0;
+  let coreTime;
   while (time < minutes * 60) {
     run++;
     const r = playRun(L, deepest);
@@ -80,6 +81,7 @@ function simulate(minutes) {
     gems += r.gems + droneGems;
     if (r.depth > deepest) {
       for (const z of ZONES) if (r.depth >= z.from && zoneTimes[z.id] === undefined) zoneTimes[z.id] = time - overhead;
+      if (r.depth >= CORE_DEPTH && coreTime === undefined) coreTime = { t: time - overhead, run };
       deepest = r.depth;
     }
     runs.push({ run, time, t: r.t, start: r.start, depth: r.depth, gems: r.gems, droneGems });
@@ -92,7 +94,7 @@ function simulate(minutes) {
       purchases.push({ time, id: opts[0].u.id, lvl: L[opts[0].u.id], cost: opts[0].c });
     }
   }
-  return { L, purchases, zoneTimes, runs, deepest, gems };
+  return { L, purchases, zoneTimes, runs, deepest, gems, coreTime };
 }
 
 // ---------------------------------------------------------------- report
@@ -111,6 +113,7 @@ for (const z of ZONES) {
   console.log(`  ${z.name.padEnd(16)} ${String(z.from).padStart(4)} m   ${t === undefined ? 'not reached' : mmss(t) + (z.from ? `  (+${((t - prev) / 60).toFixed(1)} min)` : '')}`);
   if (t !== undefined) prev = t;
 }
+console.log(`  THE CORE         ${String(CORE_DEPTH).padStart(4)} m   ${S.coreTime ? `${mmss(S.coreTime.t)}  (run #${S.coreTime.run})` : 'not reached'}`);
 console.log(`\nPurchases per 5-minute window (target: several early, ~2-4 later):`);
 const buckets = {};
 for (const p of S.purchases) buckets[Math.floor(p.time / 300)] = (buckets[Math.floor(p.time / 300)] || 0) + 1;
