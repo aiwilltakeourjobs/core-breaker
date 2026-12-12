@@ -1,8 +1,9 @@
 #!/usr/bin/env node
 // Encode the CrazyGames preview videos from the captured frames (see src/video.js).
 //
-//   node scripts/encode-video.mjs            (cover concept A)
-//   node scripts/encode-video.mjs --cover b  (re-cut with the winning cover)
+//   node scripts/encode-video.mjs            (the final cover: covers/cover-landscape.png,
+//                                             covers/cover-portrait-1080x1620.png)
+//   node scripts/encode-video.mjs --cover a  (one of the concept covers a|b|c instead)
 //
 // Each video: the cover still for 0.7 s, then the 30 fps reel, scaled 1.5x (Lanczos)
 // from the game's layout size to 1920x1080 / 1080x1620. H.264, yuv420p, no audio,
@@ -14,13 +15,14 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
-const cover = (args[args.indexOf('--cover') + 1] || 'a').toLowerCase();
-if (!/^[abc]$/.test(cover)) throw new Error('--cover a|b|c');
+const cover = args.includes('--cover') ? (args[args.indexOf('--cover') + 1] || '').toLowerCase() : '';
+if (cover && !/^[abc]$/.test(cover)) throw new Error('--cover a|b|c');
 const FFMPEG = fs.existsSync('/opt/homebrew/bin/ffmpeg') ? '/opt/homebrew/bin/ffmpeg' : 'ffmpeg';
 
 const JOBS = [
-  { dir: 'landscape', w: 1920, h: 1080, still: `cover-${cover}-landscape.png` },
-  { dir: 'portrait', w: 1080, h: 1620, still: `cover-${cover}-portrait.png` },
+  { dir: 'landscape', w: 1920, h: 1080, still: cover ? `cover-${cover}-landscape.png` : 'cover-landscape.png' },
+  // the final portrait cover is also rendered at the video's own size, so it is not upscaled
+  { dir: 'portrait', w: 1080, h: 1620, still: cover ? `cover-${cover}-portrait.png` : 'cover-portrait-1080x1620.png' },
 ];
 
 for (const j of JOBS) {
