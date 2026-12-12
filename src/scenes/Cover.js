@@ -10,6 +10,8 @@ import { make, drawPod, drawDrill } from '../textures.js';
 // Concepts (testers vote): a = the drill bursting through the strata (the original),
 // b = "the long way down" (a deep cross-section, tiny pod, the core far below),
 // c = "almost there" (the pod breaking into the glowing core chamber).
+// C won the vote and is the final cover (covers/cover-{landscape,portrait,square}.png);
+// its code below is the polished version, so it no longer matches covers/cover-c-*.png.
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -182,8 +184,10 @@ export class CoverScene extends Phaser.Scene {
   }
 
   // ---- shared by B and C: the title, "ONLY 1%" over "REACH THE CORE" (the only text)
-  title(x, y, big, { align = 'center', maxW = this.scale.width * 0.92 } = {}) {
-    const small = big * 0.5;
+  // line2: size of "REACH THE CORE" relative to the default; plate: a soft dark patch
+  // behind the red "1%" so it reads on any background
+  title(x, y, big, { align = 'center', maxW = this.scale.width * 0.92, line2: l2 = 1, plate = false } = {}) {
+    const small = big * 0.5 * l2;
     const style = (size, stroke) => ({ fontFamily: FONT, fontSize: `${Math.round(size)}px`, color: '#fff', stroke: '#2a1300', strokeThickness: Math.round(size * stroke), shadow: { offsetX: 0, offsetY: Math.round(size * 0.07), color: '#000000', blur: Math.round(size * 0.12), fill: true, stroke: true } });
     const grad = (t, stops) => {
       const g = t.context.createLinearGradient(0, t.padding.top || 0, 0, t.height * 0.85);
@@ -195,14 +199,24 @@ export class CoverScene extends Phaser.Scene {
     const only = grad(this.add.text(0, 0, 'ONLY ', style(big, 0.12)), GOLD).setDepth(31);
     const pct = grad(this.add.text(0, 0, '1%', style(big * 1.12, 0.12)), RED).setDepth(31);
     const line2 = grad(this.add.text(0, 0, 'REACH THE CORE', style(small * 1.05, 0.14)), GOLD).setDepth(31);
-    const k = Math.min(1, maxW / Math.max(only.width + pct.width, line2.width));
-    for (const t of [only, pct, line2]) t.setScale(k);
+    // both lines share one scale (concepts A, B), unless line 2 is enlarged: then each
+    // line fits maxW on its own, so a wide "REACH THE CORE" never shrinks "ONLY 1%"
+    const k = Math.min(1, maxW / Math.max(only.width + pct.width, l2 === 1 ? line2.width : 0));
+    const k2 = l2 === 1 ? k : Math.min(1, maxW / line2.width);
+    for (const t of [only, pct]) t.setScale(k);
+    line2.setScale(k2);
     const w1 = (only.width + pct.width) * k;
     const x1 = align === 'left' ? x : x - w1 / 2;
     only.setOrigin(0, 0.5).setPosition(x1, y);
     pct.setOrigin(0, 0.5).setPosition(x1 + only.width * k, y - big * 0.03 * k).setRotation(-0.06);
-    line2.setOrigin(align === 'left' ? 0 : 0.5, 0.5).setPosition(align === 'left' ? x + big * 0.04 * k : x, y + big * 0.78 * k);
-    return { top: y - big * 0.6 * k, bottom: y + big * 0.78 * k + small * 0.62 * k };
+    line2.setOrigin(align === 'left' ? 0 : 0.5, 0.5).setPosition(align === 'left' ? x + big * 0.04 * k : x, y + big * 0.5 * k + small * 0.56 * k2);
+    if (plate) {
+      const pw = pct.width * k;
+      const ph = pct.height * k;
+      this.add.image(pct.x + pw / 2, pct.y, 'glow').setTint(0x000000).setAlpha(0.75).setDisplaySize(pw * 1.7, ph * 1.5).setDepth(30);
+      this.add.image(x1 + (only.width * k) / 2, y, 'glow').setTint(0x000000).setAlpha(0.45).setDisplaySize(only.width * k * 1.4, ph * 1.3).setDepth(30);
+    }
+    return { top: y - big * 0.6 * k, bottom: y + big * 0.5 * k + small * 1.18 * k2 };
   }
 
   // the pod, redrawn at size `px` (not upscaled); returns { pod, tipY } at (x, y)
@@ -327,7 +341,9 @@ export class CoverScene extends Phaser.Scene {
     this.title(W / 2, Math.max(room * 0.36, big * 0.68), big, { maxW: W * (portrait ? 0.9 : 0.86) });
   }
 
-  // ---- concept C: "almost there". The pod breaks through into the glowing core chamber.
+  // ---- concept C: "almost there" (the final cover). The pod breaks through into the
+  // glowing core chamber; a strip of zone layers down the right edge, ending in the core,
+  // says how far down this is.
   drawAlmostThere() {
     const W = this.scale.width;
     const H = this.scale.height;
@@ -336,8 +352,10 @@ export class CoverScene extends Phaser.Scene {
     const landscape = !portrait && !square;
     const rand = rng(33);
     const S = Math.round(portrait ? W / 5.2 : square ? W / 5.6 : H / 6.2); // big tiles: up close
-    const px = landscape ? W * 0.68 : W * 0.5;
-    const ceilY = Math.round((landscape ? H * 0.5 : portrait ? H * 0.56 : H * 0.62) / S) * S; // the chamber's ceiling
+    const stripW = Math.round(landscape ? H * 0.075 : W * 0.085); // the depth strip
+    const stripX = W - stripW * 1.45; // inset from the edge, in a dark frame
+    const px = landscape ? W * 0.7 : W * 0.46;
+    const ceilY = square ? Math.round(H * 0.655) : Math.round((landscape ? H * 0.5 : H * 0.56) / S) * S; // the chamber's ceiling
     const z = ZONES[4];
 
     // the chamber: deep magenta, flooded with light from the core below
@@ -346,14 +364,7 @@ export class CoverScene extends Phaser.Scene {
     ch.fillGradientStyle(0x3a0834, 0x3a0834, 0xa0157e, 0xa0157e, 1).fillRect(0, ceilY, W, H - ceilY);
     const coreR = landscape ? H * 0.3 : W * 0.36;
     const coreY = H + coreR * 0.05;
-    const coreX = landscape ? px - W * 0.04 : W / 2;
-    // light rays from the core, up through the chamber
-    for (let i = 0; i < 14; i++) {
-      const a = -Math.PI / 2 + (rand() - 0.5) * 2.2;
-      const len = (H - ceilY + coreR) * (0.9 + rand() * 0.6);
-      this.add.image(coreX + Math.cos(a) * len * 0.5, coreY + Math.sin(a) * len * 0.5, 'speedline')
-        .setDisplaySize(S * (0.25 + rand() * 0.5), len).setRotation(a + Math.PI / 2).setBlendMode('ADD').setTint(0xffb0ec).setAlpha(0.18 + rand() * 0.12);
-    }
+    const coreX = landscape ? px - W * 0.04 : W * 0.48;
     this.coreSphere(coreX, coreY, coreR);
 
     // the Heartcore rock above, lit pink from underneath; a hole where the pod breaks through
@@ -369,58 +380,112 @@ export class CoverScene extends Phaser.Scene {
       for (let c = 0; c < cols; c++) {
         const x = c * S + S / 2;
         if (c === holeC) continue; // the pod's shaft, and the hole it is smashing open
-        // a ragged ceiling edge
-        if (y > ceilY - S && rand() < 0.18) continue;
+        if (y > ceilY - S && rand() < 0.18) continue; // a ragged ceiling edge
         this.block(z, pick(), x, y, S, rand);
       }
     }
     this.add.rectangle(holeC * S, 0, S, ceilY, 0x05020a, 0.7).setOrigin(0);
-    const under = this.add.graphics();
-    under.fillGradientStyle(0xff4fd8, 0xff4fd8, 0xff4fd8, 0xff4fd8, 0, 0, 0.35, 0.35).fillRect(0, ceilY - S * 1.6, W, S * 1.6);
-    under.setBlendMode('ADD');
-    // the top fades to dark, for the title
-    const top = this.add.graphics().setDepth(25);
+    // no hard seam: the rock fades into the chamber's light, and the rays reach up over it
+    const fade = this.add.graphics().setDepth(2);
+    fade.fillGradientStyle(0x3a0834, 0x3a0834, 0x3a0834, 0x3a0834, 0, 0, 0.92, 0.92).fillRect(0, ceilY - S * 1.5, W, S * 1.5);
+    fade.fillStyle(0x3a0834, 0.92).fillRect(0, ceilY, W, S * 0.1);
+    const under = this.add.graphics().setDepth(2).setBlendMode('ADD');
+    under.fillGradientStyle(0xff4fd8, 0xff4fd8, 0xff4fd8, 0xff4fd8, 0, 0, 0.3, 0.3).fillRect(0, ceilY - S * 1.8, W, S * 1.8);
+    for (let i = 0; i < 14; i++) {
+      const a = -Math.PI / 2 + (rand() - 0.5) * 2.2;
+      const len = (H - ceilY + coreR + S * 1.5) * (1 + rand() * 0.6);
+      this.add.image(coreX + Math.cos(a) * len * 0.5, coreY + Math.sin(a) * len * 0.5, 'speedline')
+        .setDisplaySize(S * (0.25 + rand() * 0.5), len).setRotation(a + Math.PI / 2).setBlendMode('ADD').setTint(0xffb0ec).setAlpha(0.12 + rand() * 0.1).setDepth(3);
+    }
+
+    // the title first (the strip starts under it on tall formats)
+    const t = landscape
+      ? this.title(W * 0.05, H * 0.2, H * 0.22, { align: 'left', maxW: W * 0.56, line2: 1.15, plate: true })
+      : this.title(W * 0.5, portrait ? H * 0.1 : H * 0.11, portrait ? W * 0.24 : W * 0.17, { maxW: W * (portrait ? 0.94 : 0.9), line2: 1.15, plate: true });
+    const top = this.add.graphics().setDepth(25); // the top fades to dark, for the title
     if (landscape) top.fillGradientStyle(0x0a0208, 0x0a0208, 0x0a0208, 0x0a0208, 0.88, 0, 0.88, 0).fillRect(0, 0, W * 0.6, H);
-    else top.fillGradientStyle(0x0a0208, 0x0a0208, 0x0a0208, 0x0a0208, 0.9, 0.9, 0, 0).fillRect(0, 0, W, H * 0.42);
+    else top.fillGradientStyle(0x0a0208, 0x0a0208, 0x0a0208, 0x0a0208, 0.9, 0.9, 0, 0).fillRect(0, 0, W, Math.max(H * 0.36, t.bottom + S * 0.3));
 
-    // the pod, big, drill through the ceiling, lit from below
-    const { pod, tipY, k } = this.bigPod(px, ceilY - S * 0.35, S * (square ? 1.65 : 1.9), 'c');
+    // the depth strip: every zone's rock, top to bottom, ending in the glowing core, and
+    // the pod's light almost at the end of it ("dig down to this")
+    this.depthStrip(stripX, landscape ? stripW * 0.5 : t.bottom + stripW * 0.6, stripW, H - stripW * 1.6, rand);
+
+    // the pod, big, drill through the ceiling, lit from below; a dark rim keeps the drill
+    // bit from dissolving into the light
+    const { pod, tipY, k } = this.bigPod(px, ceilY - S * 0.35, S * (square ? 1.5 : 1.9), 'c');
+    const rim = this.add.image(0, 26 * k, 'drill-c').setTint(0x1a0216).setTintMode(Phaser.TintModes.FILL).setScale(1.16).setAlpha(0.9);
+    pod.addAt(rim, 0);
     pod.setRotation(landscape ? 0.08 : 0.04).setDepth(10);
-    this.add.image(px, tipY, 'glow').setDisplaySize(S * 5, S * 5).setBlendMode('ADD').setTint(0xffd0f0).setAlpha(0.9).setDepth(9);
-    this.add.image(px, tipY + S * 0.2, 'flare_01').setDisplaySize(S * 3.2, S * 3.2).setBlendMode('ADD').setAlpha(0.8).setDepth(9);
-    this.add.image(px, ceilY - S * 0.35, 'glow').setDisplaySize(S * 2.6, S * 2.6).setBlendMode('ADD').setTint(0xff6ad8).setAlpha(0.35).setDepth(11);
+    this.add.image(px, tipY, 'glow').setDisplaySize(S * 5, S * 5).setBlendMode('ADD').setTint(0xffd0f0).setAlpha(0.6).setDepth(9);
+    this.add.image(px, tipY + S * 0.2, 'flare_01').setDisplaySize(S * 3.2, S * 3.2).setBlendMode('ADD').setAlpha(0.5).setDepth(9);
+    this.add.image(px, ceilY - S * 0.35, 'glow').setDisplaySize(S * 2.6, S * 2.6).setBlendMode('ADD').setTint(0xff6ad8).setAlpha(0.3).setDepth(11);
+    this.add.image(px, tipY + S * 0.25, 'circle_05').setDisplaySize(S * 2.6, S * 2.6).setBlendMode('ADD').setTint(0xffd6f4).setAlpha(0.4).setDepth(12);
 
-    // the breakthrough: rock chunks, core shards and gems fanning out into the light. Placed,
-    // not simulated, so every capture is crisp (particles barely move before the snapshot).
-    this.add.image(px, tipY, 'circle_05').setDisplaySize(S * 2.6, S * 2.6).setBlendMode('ADD').setTint(0xffd6f4).setAlpha(0.7).setDepth(12);
+    // the breakthrough: fewer, bigger pieces (specks read as noise at thumbnail size)
     const fan = (n, place) => {
       for (let i = 0; i < n; i++) {
-        const a = (0.08 + rand() * 0.84) * Math.PI; // downwards, left to right
-        const d = S * (0.7 + Math.pow(rand(), 0.7) * 3.4);
-        place(px + Math.cos(a) * d * 1.25, tipY + Math.sin(a) * d * 0.9, d);
+        const a = (0.1 + rand() * 0.8) * Math.PI; // downwards, left to right
+        const d = S * (1 + Math.pow(rand(), 0.7) * 3);
+        const x = px + Math.cos(a) * d * 1.25;
+        if (x > stripX - stripW * 0.8) continue; // clear of the depth strip
+        place(x, tipY + Math.sin(a) * d * 0.9);
       }
     };
     const chunkTints = [0xa04880, 0x2f8f8c, 0xff5ac8, 0x5a2a70];
-    fan(22, (x, y, d) => this.add.image(x, y, 'chunk').setDisplaySize(S * (0.12 + rand() * 0.16), S * (0.12 + rand() * 0.16)).setRotation(rand() * 6.3).setTint(chunkTints[Math.floor(rand() * 4)]).setDepth(12));
-    fan(16, (x, y) => this.add.image(x, y, 'shard').setScale(S / (70 + rand() * 50)).setRotation(rand() * 6.3).setBlendMode('ADD').setTint([0xff6ad8, 0x5affb0, 0xffd6f4][Math.floor(rand() * 3)]).setDepth(12));
-    fan(12, (x, y) => {
-      this.add.image(x, y, 'glow').setDisplaySize(S * 0.7, S * 0.7).setBlendMode('ADD').setTint(0x8ff0ff).setAlpha(0.5).setDepth(12);
-      this.add.image(x, y, 'gem-ui').setDisplaySize(S * 0.3, S * 0.3).setRotation((rand() - 0.5) * 0.9).setDepth(13);
-    });
-    // a few big gems already floating in the light
-    for (let i = 0; i < 7; i++) {
-      const gx = rand() * W;
-      const gy = ceilY + S * 0.8 + rand() * (H - ceilY - S * 1.2);
-      if (Math.abs(gx - px) < S * 1.2) continue;
-      const tint = rand() < 0.5 ? 0xffb0f0 : 0x9affd8;
-      this.add.image(gx, gy, 'glow').setDisplaySize(S * 1.1, S * 1.1).setBlendMode('ADD').setTint(tint).setAlpha(0.55).setDepth(12);
-      this.add.image(gx, gy, 'gem-ui').setDisplaySize(S * 0.42, S * 0.42).setTint(tint).setRotation((rand() - 0.5) * 0.8).setDepth(12);
+    fan(10, (x, y) => this.add.image(x, y, 'chunk').setDisplaySize(S * (0.2 + rand() * 0.16), S * (0.2 + rand() * 0.16)).setRotation(rand() * 6.3).setTint(chunkTints[Math.floor(rand() * 4)]).setDepth(12));
+    fan(6, (x, y) => this.add.image(x, y, 'shard').setScale(S / (40 + rand() * 25)).setRotation(rand() * 6.3).setBlendMode('ADD').setTint([0xff6ad8, 0x5affb0, 0xffd6f4][Math.floor(rand() * 3)]).setDepth(12));
+    const gem = (x, y, size, tint) => {
+      this.add.image(x, y, 'glow').setDisplaySize(size * 2.4, size * 2.4).setBlendMode('ADD').setTint(tint).setAlpha(0.55).setDepth(12);
+      this.add.image(x, y, 'gem-ui').setDisplaySize(size, size).setTint(tint).setRotation((rand() - 0.5) * 0.8).setDepth(13);
+    };
+    fan(5, (x, y) => gem(x, y, S * 0.5, 0xffffff));
+    // a few big gems floating in the light, in the bottom third
+    for (let i = 0, placed = 0; i < 20 && placed < 4; i++) {
+      const gx = S * 0.6 + rand() * (stripX - stripW - S * 1.2);
+      const gy = H * 0.7 + rand() * H * 0.24;
+      if (Math.abs(gx - px) < S * 1.6 || gy < ceilY + S * 0.6) continue;
+      gem(gx, gy, S * 0.62, rand() < 0.5 ? 0xffb0f0 : 0x9affd8);
+      placed++;
     }
     this.add.image(W / 2, H / 2, 'vignette').setDisplaySize(W, H).setAlpha(0.55).setDepth(20);
-    void k;
+  }
 
-    // the title
-    if (landscape) this.title(W * 0.05, H * 0.2, H * 0.22, { align: 'left', maxW: W * 0.56 });
-    else this.title(W / 2, portrait ? H * 0.1 : H * 0.11, portrait ? W * 0.24 : W * 0.17);
+  // A thin cutaway of the planet down one edge: the five zones' rock (seal rows between),
+  // ending in the glowing core, with the pod's light almost at the bottom.
+  depthStrip(x0, y0, w, y1, rand) {
+    const weights = [1, 1.25, 1.45, 1.65, 1.9];
+    const total = weights.reduce((a, b) => a + b, 0);
+    const pad = Math.max(3, w * 0.12);
+    const frame = this.add.graphics().setDepth(21); // a dark frame with a soft shadow
+    frame.fillStyle(0x000000, 0.35).fillRoundedRect(x0 - pad * 2.2, y0 - pad * 1.2, w + pad * 4.4, y1 - y0 + w * 1.6 + pad * 2.4, pad * 2);
+    frame.fillStyle(0x0a0208, 1).fillRoundedRect(x0 - pad, y0 - pad, w + pad * 2, y1 - y0 + w * 1.25 + pad * 2, pad * 1.4);
+    let y = y0;
+    const kinds = ['soft', 'soft', 'mid', 'hard'];
+    ZONES.forEach((z, i) => {
+      const h = ((y1 - y0) * weights[i]) / total;
+      const end = y + h;
+      let first = true;
+      for (let ty = y; ty < end - 1; ty += w) {
+        const th = Math.min(w, end - ty);
+        const b = first && i > 0 ? z.seal : z.blocks[kinds[Math.floor(rand() * kinds.length)]] || z.blocks.soft;
+        const img = this.add.image(x0 + w / 2, ty + th / 2, b.key).setDisplaySize(w, th).setDepth(22);
+        if (b.tint) img.setTint(b.tint);
+        first = false;
+      }
+      y = end;
+    });
+    // fades darker towards the middle, lit again by the core
+    const dark = this.add.graphics().setDepth(22);
+    dark.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.15, 0.15, 0.45, 0.45).fillRect(x0, y0, w, (y1 - y0) * 0.6);
+    dark.fillGradientStyle(0x000000, 0x000000, 0x000000, 0x000000, 0.45, 0.45, 0, 0).fillRect(x0, y0 + (y1 - y0) * 0.6, w, (y1 - y0) * 0.4);
+    // the core at the bottom, and the pod's light just above it
+    const cx = x0 + w / 2;
+    const g = (yy, size, tint, alpha) => this.add.image(cx, yy, 'glow').setDisplaySize(size, size).setBlendMode('ADD').setTint(tint).setAlpha(alpha).setDepth(23);
+    g(y1 + w * 0.5, w * 5, 0xff3fa8, 0.95);
+    g(y1 + w * 0.5, w * 2.6, 0xff8fe6, 1);
+    g(y1 + w * 0.4, w * 1.3, 0xffffff, 0.9);
+    const podY = y1 - (y1 - y0) * 0.06;
+    g(podY, w * 1.8, 0xffc06a, 0.9);
+    this.add.circle(cx, podY, w * 0.24, 0xffd23f).setStrokeStyle(Math.max(2, w * 0.06), 0x2a1300).setDepth(24);
   }
 }
