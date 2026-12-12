@@ -4,7 +4,7 @@ A 2D dig-down incremental game for [CrazyGames](https://www.crazygames.com), bui
 
 The repo and the internal id keep the old working title, "Core Breaker".
 
-Covers: `npm run dev`, then open `/?capture=cover&w=1920&h=1080&name=cover-landscape` (also 800×1200 portrait and 800×800 square). The dev server saves each PNG into `covers/`.
+Covers: `npm run dev`, then open `/?capture=cover&concept=a&w=1920&h=1080&name=cover-a-landscape` (also 800×1200 `-portrait` and 800×800 `-square`). The dev server saves each PNG into `covers/`. Three concepts for the testers' vote: `a` the drill bursting through the strata, `b` "the long way down" (a deep cross-section, tiny pod, the core far below), `c` "almost there" (the pod breaking into the core chamber).
 
 ```bash
 npm install
