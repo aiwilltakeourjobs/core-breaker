@@ -6,6 +6,8 @@ The repo and the internal id keep the old working title, "Core Breaker".
 
 Covers: `npm run dev`, then open `/?capture=cover&concept=a&w=1920&h=1080&name=cover-a-landscape` (also 800×1200 `-portrait` and 800×800 `-square`). The dev server saves each PNG into `covers/`. Three concepts for the testers' vote: `a` the drill bursting through the strata, `b` "the long way down" (a deep cross-section, tiny pod, the core far below), `c` "almost there" (the pod breaking into the core chamber).
 
+Preview videos (CrazyGames listing, 18.7 s, silent): `npm run dev`, open `/?capture=video&w=1280&h=720&dir=landscape` and then `/?capture=video&w=720&h=1080&dir=portrait` (each writes 540 frames to `videos/frames/`, gitignored), then `node scripts/encode-video.mjs [--cover a|b|c]` (needs ffmpeg). Output: `videos/preview-landscape.mp4` (1920×1080) and `videos/preview-portrait.mp4` (1080×1620), starting on the chosen cover. The reel is scripted in `src/video.js`.
+
 ```bash
 npm install
 npm run dev       # http://127.0.0.1:8080 (CrazyGames SDK in 'local' mode with demo ads)

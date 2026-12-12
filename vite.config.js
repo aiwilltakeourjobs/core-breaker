@@ -44,15 +44,57 @@ const coverCapture = {
   },
 };
 
+// Dev server only: the preview-video capture (src/video.js) POSTs batches of frames here
+// ([{ i, png: base64 }]); each is saved as videos/frames/<dir>/f00000.png (gitignored).
+// Nothing of this is in the build.
+const frameCapture = {
+  name: 'frame-capture',
+  apply: 'serve',
+  configureServer(server) {
+    server.middlewares.use('/__frame', (req, res) => {
+      const q = new URL(req.url, 'http://local').searchParams;
+      const dir = q.get('dir') || '';
+      if (req.method !== 'POST' || !/^[a-z0-9-]+$/.test(dir)) {
+        res.statusCode = 400;
+        return res.end('POST /__frame?dir=<a-z0-9-> with [{ i, png }]');
+      }
+      const chunks = [];
+      let size = 0;
+      req.on('data', (c) => {
+        size += c.length;
+        if (size > 200 * 1024 * 1024) req.destroy();
+        else chunks.push(c);
+      });
+      req.on('end', () => {
+        let frames;
+        try {
+          frames = JSON.parse(Buffer.concat(chunks).toString());
+        } catch {
+          res.statusCode = 400;
+          return res.end('bad JSON');
+        }
+        const out = path.join(HERE, 'videos', 'frames', dir);
+        fs.mkdirSync(out, { recursive: true });
+        for (const f of frames) {
+          if (!Number.isInteger(f.i) || f.i < 0 || f.i > 99999 || typeof f.png !== 'string') continue;
+          fs.writeFileSync(path.join(out, `f${String(f.i).padStart(5, '0')}.png`), Buffer.from(f.png, 'base64'));
+        }
+        res.end('saved');
+      });
+    });
+  },
+};
+
 export default defineConfig({
-  plugins: [coverCapture],
+  plugins: [coverCapture, frameCapture],
   root,
   base: './', // relative URLs in the built index.html (CrazyGames requires relative paths)
   publicDir: 'public', // copied as-is: public/assets/x.png -> dist/assets/x.png
   resolve: {
     alias: [{ find: /^@cg$/, replacement: path.join(HERE, 'src/cg.js') }],
   },
-  server: { host: '127.0.0.1', port: 8080 }, // 127.0.0.1 => SDK 'local' mode (demo ads)
+  // 127.0.0.1 => SDK 'local' mode (demo ads); captured frames and covers are not watched
+  server: { host: '127.0.0.1', port: 8080, watch: { ignored: ['**/videos/**', '**/covers/**'] } },
   preview: { host: '127.0.0.1', port: 8080 },
   build: {
     outDir: path.join(HERE, 'dist'),
