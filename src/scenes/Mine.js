@@ -622,6 +622,8 @@ export class MineScene extends Phaser.Scene {
     // tutorial hint bubble (world space, follows the pod)
     this.hint = text(this, 0, 0, '', 22, C.text, { backgroundColor: '#0a0f1cdd', padding: { x: 12, y: 8 }, strokeThickness: 0 }).setDepth(90).setVisible(false);
     this.flash = this.add.rectangle(0, 0, 1800, 1600, 0xffffff).setOrigin(0).setScrollFactor(0).setDepth(200).setAlpha(0);
+    // auto-drill marker (follows the pod)
+    this.autoMark = text(this, 0, 0, 'AUTO ▼', 17, '#ffd23f', { backgroundColor: '#0a0f1ccc', padding: { x: 6, y: 2 }, strokeThickness: 0 }).setDepth(89).setVisible(false);
   }
 
   buildInput() {
@@ -633,12 +635,39 @@ export class MineScene extends Phaser.Scene {
     this.lastInput = cg.deviceType() === 'desktop' ? 'key' : 'touch';
     this.input.keyboard.on('keydown', () => (this.lastInput = 'key'));
     this.input.on('pointerdown', (p) => (this.lastInput = p.wasTouch ? 'touch' : 'mouse'));
-    // Phaser tracks the pointer; we only read it while it is held off the HUD buttons.
+    // Pointer controls (phones first, so nobody has to hold the screen for a whole run):
+    // - tap below the pod: auto-drill down until you tap the pod (or above it) to stop
+    // - tap beside the pod: drill one block that way, then carry on
+    // - press and hold anywhere: steer live, like before (drag to change direction)
+    // With Auto-drill off in Settings, a tap drills one block in that direction.
     this.pointerOnUi = false;
+    this.sticky = null; // auto-drill direction ('down' or null)
+    this.oneShot = null; // a single tapped move: { dir, gx, gy }
+    this.autoDrill = this.S.settings.autoDrill !== false;
     this.input.on('pointerdown', (p) => {
       this.pointerOnUi = this.input.hitTestPointer(p).length > 0;
+      if (this.pointerOnUi || this.over) return;
+      const dir = this.pointerDir(p);
+      if (this.autoDrill && dir === 'down') this.sticky = 'down';
+      else if (this.autoDrill && (dir === 'stop' || dir === 'up')) {
+        this.sticky = null;
+        this.oneShot = dir === 'up' ? { dir, gx: this.gx, gy: this.gy } : null;
+      } else this.oneShot = { dir: dir === 'stop' ? 'down' : dir, gx: this.gx, gy: this.gy };
+      if (this.firstRun && dir === 'down' && this.autoDrill) this.tutAuto = true;
     });
     this.input.on('pointerup', () => (this.pointerOnUi = false));
+  }
+
+  /** Direction of a pointer from the pod: down / up / left / right, or 'stop' on the pod. */
+  pointerDir(p) {
+    const cam = this.cameras.main;
+    const dx = p.x - (this.pod.x - cam.scrollX);
+    const dy = p.y - (this.pod.y - cam.scrollY);
+    if (Math.hypot(dx, dy) < TILE * 0.55) return 'stop';
+    const a = Phaser.Math.RadToDeg(Math.atan2(dy, dx)); // 90 = down
+    if (a > 35 && a < 145) return 'down';
+    if (a <= -55 && a >= -125) return 'up';
+    return dx < 0 ? 'left' : 'right';
   }
 
   readDir() {
@@ -648,17 +677,22 @@ export class MineScene extends Phaser.Scene {
     if (k.RIGHT.isDown || k.D.isDown) return 'right';
     if (k.UP.isDown || k.W.isDown) return 'up';
     const p = this.input.activePointer;
-    if (p.isDown && !this.pointerOnUi) {
-      const cam = this.cameras.main;
-      const dx = p.x - (this.pod.x - cam.scrollX);
-      const dy = p.y - (this.pod.y - cam.scrollY);
-      if (Math.hypot(dx, dy) < 12) return 'down';
-      const a = Phaser.Math.RadToDeg(Math.atan2(dy, dx)); // 90 = down
-      if (a > 35 && a < 145) return 'down';
-      if (a <= -55 && a >= -125) return 'up';
-      return dx < 0 ? 'left' : 'right';
+    // a press held for a moment steers live (the classic control)
+    if (p.isDown && !this.pointerOnUi && p.getDuration() > 260) {
+      const d = this.pointerDir(p);
+      return d === 'stop' ? null : d;
     }
-    return null;
+    // a tapped single move: done once the pod has left the cell it was tapped from
+    const o = this.oneShot;
+    if (o) {
+      if (this.gx !== o.gx || this.gy !== o.gy) this.oneShot = null;
+      else {
+        const [dx] = DIRS[o.dir];
+        if (this.gx + dx < 0 || this.gx + dx >= COLS) this.oneShot = null; // the shaft wall
+        else return o.dir;
+      }
+    }
+    return this.sticky;
   }
 
   // ------------------------------------------------------------------ update loop
@@ -1062,6 +1096,11 @@ export class MineScene extends Phaser.Scene {
     this.fxRing.explode(1, this.pod.x, this.pod.y);
     this.tweens.add({ targets: this.cameras.main, zoom: 1.05, duration: 160, yoyo: true, hold: 200 });
     toast(this, 'OVERDRIVE!', { y: this.toastY() + 50, color: '#ff9f1c', size: 40, hold: 600 });
+    if (!this.S.tips.overdrive) {
+      this.S.tips.overdrive = true;
+      writeSave();
+      toast(this, 'Blocks broken back to back filled Momentum:\nfaster drill and +25% gems for a few seconds!', { y: this.toastY() + 110, color: C.text, size: 22, hold: 3600 });
+    }
   }
 
   burnFuel(n) {
@@ -1240,8 +1279,10 @@ export class MineScene extends Phaser.Scene {
     if (!this.firstRun) return '';
     const touch = this.lastInput === 'touch';
     const mouse = this.lastInput === 'mouse';
-    if (this.tutStep < 1) return touch ? 'Hold below the pod to drill ↓' : mouse ? 'Hold the mouse below the pod to drill ↓' : 'Hold ↓ (or S) to drill';
-    if (this.tutStep < 3 && this.oreBeside()) return touch || mouse ? 'Hold left or right to grab the ore!' : 'Steer ← → to grab the ore!';
+    const auto = this.autoDrill;
+    if (this.tutStep < 1 && !this.tutAuto) return touch ? (auto ? 'Tap below the pod to drill ↓' : 'Tap or hold below the pod to drill ↓') : mouse ? (auto ? 'Click below the pod to drill ↓' : 'Hold the mouse below the pod to drill ↓') : 'Hold ↓ (or S) to drill';
+    if (this.tutStep < 3 && this.oreBeside()) return touch ? 'Tap beside the pod to grab the ore!' : mouse ? 'Click beside the pod to grab the ore!' : 'Steer ← → to grab the ore!';
+    if (this.tutStep < 3 && this.sticky && (touch || mouse) && this.blocksBroken < 8) return touch ? 'Tap the pod to stop' : 'Click the pod to stop';
     return '';
   }
 
@@ -1270,6 +1311,9 @@ export class MineScene extends Phaser.Scene {
       this.pod.x = this.cellX(this.gx);
       this.pod.y = this.podY();
     }
+    const autoOn = this.sticky && !this.over && !this.input.activePointer.isDown;
+    this.autoMark.setVisible(!!autoOn);
+    if (autoOn) this.autoMark.setPosition(this.pod.x, this.pod.y - TILE * 0.85).setAlpha(0.65 + 0.35 * Math.sin(this.clock * 6));
     // drill spin
     this.spinT = (this.spinT || 0) + dt;
     const spinRate = this.drilling ? (this.overdrive > 0 ? 0.025 : 0.045) : 0.18;

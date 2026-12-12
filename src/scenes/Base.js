@@ -5,7 +5,8 @@ import { UPGRADES, cost, fx, droneShare } from '../data/balance.js';
 import { getSave, writeSave, takeOffline, dailyState, claimDaily, addGems } from '../save.js';
 import { fmt, fmtTime } from '../format.js';
 import { play } from '../sfx.js';
-import { text, panel, plate, button, iconButton, soundToggle, toast, fit } from '../ui.js';
+import { text, panel, plate, button, iconButton, soundToggle, toast, fit, switchRow, segmentRow } from '../ui.js';
+import { isMuted } from '../sound.js';
 import { playMusic, setMusicEnabled } from '../music.js';
 import { iconKey } from '../textures.js';
 import { depthGauge } from '../gauge.js';
@@ -26,7 +27,7 @@ function layoutFor(W, H, S) {
   const icon = Math.max(64, tap);
   const daily = S.stats.runs >= 3;
   const drones = S.upgrades.drones > 0;
-  const title = S.stats.runs < 3 && !drones;
+  const title = true; // the logo stays on the base screen (Round-1 fix 6)
   const L = { W, H, tap, icon, portrait: H > W, daily, drones, title };
 
   if (L.portrait) {
@@ -85,13 +86,16 @@ function layoutFor(W, H, S) {
     if (lo <= hi) break;
   }
   L.digX = clamp(L.rigX, 168, L.areaW - 168);
-  // title (first visits): above the rig if there is room, else under the HUD on the left
+  // title: the biggest of: above the rig, under the HUD on the left (landscape), or in the
+  // gap between the HUD plates and the icons
   if (title) {
     const fitIn = (x, y0, y1, w) => ({ x, y: (y0 + y1) / 2, scale: Math.min(1, (y1 - y0) / 116, w / 320) });
-    const above = fitIn(L.rigX, L.hudBottom + 8, L.beamTop - 8, L.areaW - 2 * PAD);
-    const side = L.portrait ? null : fitIn(PAD + L.gw / 2, L.hudBottom + 8, L.groundY - 8, L.gw);
-    const best = side && side.scale > above.scale ? side : above;
-    L.titlePos = best.scale >= 0.5 ? best : null;
+    const iconsLeft = Math.min(...L.icons.map((i) => i.x)) - icon / 2 - 12;
+    const left = PAD + L.gw + 12;
+    const spots = [fitIn(L.rigX, L.hudBottom + 8, L.beamTop - 8, L.areaW - 2 * PAD), fitIn((left + iconsLeft) / 2, PAD, L.hudBottom, iconsLeft - left)];
+    if (!L.portrait) spots.push(fitIn(PAD + L.gw / 2, L.hudBottom + 8, L.groundY - 8, L.gw));
+    const best = spots.reduce((a, b) => (b.scale > a.scale ? b : a));
+    L.titlePos = best.scale >= 0.42 ? best : null;
   }
   return L;
 }
@@ -486,16 +490,19 @@ export class BaseScene extends Phaser.Scene {
     const box = this.add.container(WIDTH / 2, HEIGHT / 2);
     box.add(panel(this, 0, 0, w, h));
     layer.add(box);
+    // The shop list has its own camera, drawn after the main one. Popups get a third
+    // camera on top, so the shop stays visible (dimmed) behind them instead of blanking.
+    const popCam = this.cameras.add(0, 0, WIDTH, HEIGHT); // added last, so drawn on top
+    popCam.ignore(this.children.list.filter((o) => o !== layer));
+    this.cameras.main.ignore(layer);
     this.shopCam.ignore(layer);
-    // the shop list has its own camera, drawn after the main one: hide it under popups
-    this.shopCam.setVisible(false);
     this.shopCam.inputEnabled = false;
     this.popup = layer;
     const close = () => {
       this.tweens.add({ targets: box, scale: 0.85, alpha: 0, duration: 140, onComplete: () => layer.destroy() });
       this.time.delayedCall(150, () => {
         this.popup = null;
-        this.shopCam.setVisible(true);
+        this.cameras.remove(popCam);
         this.shopCam.inputEnabled = true;
       });
     };
@@ -558,47 +565,41 @@ export class BaseScene extends Phaser.Scene {
   openSettings() {
     const S = this.S;
     const bh = Math.max(60, this.lay.tap);
-    const step = bh + 12;
-    const h = 72 + 4 * step + 50 + 24;
+    const step = bh + 10;
+    const rows = 4;
+    const h = 72 + rows * step + bh + 70;
     this.modal(520, h, (box, close, w) => {
       let y = -h / 2 + 44;
       box.add(text(this, 0, y, 'Settings', 36, C.text));
       y += 36 + bh / 2;
-      const opt = { width: w - 80, height: bh, size: 24, color: 0x2a3b5c, textColor: '#e8f0ff' };
-      const row = (label, onClick) => {
-        const b = button(this, 0, y, label, onClick, opt);
-        box.add(b);
-        y += step;
-        return b;
-      };
-      const musicLabel = () => `Music: ${S.settings.music !== false ? 'On' : 'Off'}`;
-      const musicBtn = row(musicLabel(), () => {
-        S.settings.music = S.settings.music === false;
-        setMusicEnabled(S.settings.music);
-        musicBtn.setLabel(musicLabel());
+      const rw = w - 60;
+      const add = (o) => (box.add(o), (y += step), o);
+      add(switchRow(this, 0, y, rw, bh, 'Music', () => S.settings.music !== false, (v) => {
+        S.settings.music = v;
+        setMusicEnabled(v);
         writeSave();
-      });
-      const shakeLabel = () => `Screen shake: ${['Off', '50%', '100%'][Math.round((S.settings.shake ?? 1) * 2)]}`;
-      const shakeBtn = row(shakeLabel(), () => {
-        const v = Math.round((S.settings.shake ?? 1) * 2);
-        S.settings.shake = ((v + 1) % 3) / 2;
-        shakeBtn.setLabel(shakeLabel());
+      }, () => (isMuted() ? 'Sound off' : '')));
+      add(switchRow(this, 0, y, rw, bh, 'Auto-drill (tap ↓ to dig)', () => S.settings.autoDrill !== false, (v) => {
+        S.settings.autoDrill = v;
         writeSave();
-      });
-      const flashLabel = () => `Flashes: ${S.settings.flashes !== false ? 'On' : 'Off'}`;
-      const flashBtn = row(flashLabel(), () => {
-        S.settings.flashes = S.settings.flashes === false;
-        flashBtn.setLabel(flashLabel());
+      }));
+      add(segmentRow(this, 0, y, rw, bh, 'Screen shake', ['Off', '50%', '100%'], () => Math.round((S.settings.shake ?? 1) * 2), (i) => {
+        S.settings.shake = i / 2;
         writeSave();
-      });
+      }));
+      add(switchRow(this, 0, y, rw, bh, 'Flashes', () => S.settings.flashes !== false, (v) => {
+        S.settings.flashes = v;
+        writeSave();
+      }));
       // Credits and Close share the last row
-      const half = (w - 92) / 2;
+      y += 6;
+      const half = (rw - 12) / 2;
       box.add(button(this, -half / 2 - 6, y, 'Credits', () => {
         close();
         this.time.delayedCall(200, () => this.openCredits());
-      }, { ...opt, width: half }));
+      }, { width: half, height: bh, size: 24, color: 0x2a3b5c, textColor: '#e8f0ff' }));
       box.add(button(this, half / 2 + 6, y, 'Close', close, { width: half, height: bh, size: 24 }));
-      y += bh / 2 + 30;
+      y += bh / 2 + 26;
       box.add(fit(text(this, 0, y, `Runs ${S.stats.runs} · Blocks ${fmt(S.stats.blocks)} · Lifetime ${fmt(S.lifetimeGems)} gems`, 17, C.dim), w - 40));
     });
   }
