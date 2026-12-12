@@ -99,9 +99,12 @@ export class BaseScene extends Phaser.Scene {
     // best depth
     plate(this, 166, 116, 300, 44);
     text(this, 166, 116, `Best depth  ${S.bestDepth} m`, 22, C.gold);
-    // title (working title) on the first visits
-    if (S.stats.runs < 3) {
-      const t = text(this, 330, 190, 'CORE BREAKER', 64, '#ffc83d', { stroke: '#3a1d00', strokeThickness: 10 });
+    // title on the first visits
+    if (S.stats.runs < 3 && !S.upgrades.drones) {
+      const t = this.add.container(330, 196, [
+        text(this, 0, -26, 'ONLY 1%', 66, '#ffc83d', { stroke: '#3a1d00', strokeThickness: 11 }),
+        text(this, 0, 30, 'REACH THE CORE', 38, '#ffffff', { stroke: '#3a1d00', strokeThickness: 8 }),
+      ]);
       this.tweens.add({ targets: t, scale: 1.04, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     }
     // daily crate + drones

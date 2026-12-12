@@ -1,4 +1,6 @@
-# Core Breaker: game design document (v1)
+# Only 1% Reach the Core: game design document (v1)
+
+*Name chosen by the user on 2026-12-12. "Core Breaker" was the working title, and the repo still uses it.*
 
 **Elevator pitch.** You pilot a tethered drill pod down through a living planet. Hold to drill, chase glittering ore, chain fast breaks into OVERDRIVE, and get winched back up when the fuel runs dry. Spend your gems on permanent upgrades, then break through the next seal into a stranger zone. One more run, one more metre.
 
@@ -297,13 +299,13 @@ After that, hints appear only when something new appears: the first new shop car
 * **Mechanics.** The tethered winch-pod is unusual: no flying, no underground shops, no selling ore, and fuel never strands you because the winch always brings you home. It is built around **Momentum/OVERDRIVE chaining** and **zone rules** (crystal Resonance chains, flowing lava, ice slides, Heartcore pulse timing). It is not a puzzle of falling coloured blocks and has no air meter, and unlike pure idle miners the core is active, skill-based runs.
 * **World.** An original setting: a living planet whose heartbeat grows louder as you dig. All zone names, ores (Amethyne, Prismite, Sunstone, Frostpearl, Void opal…), seals and the frozen-ruins backstory are ours.
 * **Presentation.** CC0 and freebie art is recoloured per zone, combined into our own pod design, and layered with code-made lighting (additive glows, a heat-haze shader, pulse vignette). No pack's look is used as-is, and there is no recognisable character or IP from another game.
-* **Name.** "Core Breaker" plus an original logo set in a bundled OFL font. Before submitting, check the CrazyGames catalogue for name clashes.
+* **Name.** "Only 1% Reach the Core" (chosen 2026-12-12; checked against CrazyGames drill and dig titles), set in the bundled Lilita One (OFL). Before submitting, check the CrazyGames catalogue for name clashes.
 
 ---
 
 ## 12. Cover concept (title is the only text)
 
-**Key art:** a cut-away cross-section of the planet. The pod, drill first, smashes down through a crystal seal. Shards and gems burst towards the camera. The strata change colour from warm brown at the top, through indigo crystal and orange magma, to a glowing magenta Heartcore at the bottom. There is strong contrast and a bright focal point on the drill tip. The **CORE BREAKER** logo is chunky, with a metallic bevel and a crack running through the "O".
+**Key art:** a cut-away cross-section of the planet. The pod, drill first, smashes down through a crystal seal. Shards and gems burst towards the camera. The strata change colour from warm brown at the top, through indigo crystal and orange magma, to a glowing magenta Heartcore at the bottom. There is strong contrast and a bright focal point on the drill tip. The **ONLY 1% / REACH THE CORE** title is chunky Lilita One with a gold gradient, with "1%" in hot red.
 
 | Size | Composition |
 |---|---|

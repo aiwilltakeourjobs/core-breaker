@@ -77,6 +77,6 @@ export class PreloadScene extends Phaser.Scene {
     makeTextures(this);
     makeGradients(this);
     cg.loadingStop();
-    this.scene.start('Base');
+    this.scene.start(this.registry.get('firstScene') || 'Base');
   }
 }

@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Core Breaker – balance simulator (design aid, not game code).
+// Only 1% Reach the Core – balance simulator (design aid, not game code).
 //
 // Simulates an "average casual player" playing runs back to back with no ads,
 // buying the cheapest available upgrade after each run. Prints the pacing
@@ -101,7 +101,7 @@ const mmss = s => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2
 
 const S = simulate(MINUTES);
 
-console.log(`Core Breaker balance sim – ${MINUTES} min of play, cheapest-upgrade-first, no ads\n`);
+console.log(`Only 1% Reach the Core balance sim – ${MINUTES} min of play, cheapest-upgrade-first, no ads\n`);
 console.log(`First run: ${S.runs[0].t.toFixed(1)} s active, ${S.runs[0].depth} m, ${fmt(S.runs[0].gems)} gems`);
 console.log(`First upgrade bought at ${mmss(S.purchases[0]?.time ?? NaN)} (${S.purchases[0]?.id})`);
 console.log(`\nZone arrivals:`);

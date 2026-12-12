@@ -1,7 +1,7 @@
 // Code-made textures: the drill pod, particles, crack overlays, glows and
 // upgrade icons, drawn once at boot in the same flat style as the Kenney tiles.
 
-function make(scene, key, w, h, draw) {
+export function make(scene, key, w, h, draw) {
   if (scene.textures.exists(key)) return;
   const g = scene.make.graphics({}, false);
   draw(g, w, h);
@@ -19,6 +19,43 @@ function rng(seed) {
     t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
+}
+
+/** The drill pod body, 64×64 at s = 1. Exported so the cover scene can draw it large and sharp. */
+export function drawPod(g, s = 1) {
+  const R = (x, y, w, h, r) => g.fillRoundedRect(x * s, y * s, w * s, h * s, r * s);
+  // treads (top, since the drill points down the pod "back" is up)
+  g.fillStyle(0x3a3f4b);
+  R(4, 2, 56, 14, 6);
+  g.fillStyle(0x596070);
+  for (let i = 0; i < 5; i++) g.fillCircle((12 + i * 10) * s, 9 * s, 4 * s);
+  // body
+  g.fillStyle(0xf2a516);
+  R(6, 12, 52, 34, 9);
+  g.fillStyle(0xffc83d);
+  R(6, 12, 52, 22, 9);
+  // hazard stripe
+  g.fillStyle(0x2b2f3a).fillRect(10 * s, 36 * s, 44 * s, 6 * s);
+  g.fillStyle(0xffc83d);
+  for (let i = 0; i < 5; i++) g.fillTriangle((12 + i * 9) * s, 42 * s, (17 + i * 9) * s, 36 * s, (20 + i * 9) * s, 36 * s);
+  // cockpit window
+  g.fillStyle(0x23314a).fillCircle(32 * s, 24 * s, 9 * s);
+  g.fillStyle(0x6ff2ff).fillCircle(32 * s, 24 * s, 7 * s);
+  g.fillStyle(0xffffff, 0.8).fillCircle(29 * s, 21 * s, 2.5 * s);
+  // drill mount
+  g.fillStyle(0x8a93a6).fillRect(20 * s, 44 * s, 24 * s, 6 * s);
+}
+
+/** The drill bit, 40×30 at s = 1; frame f (0/1) shifts the spiral for the spin animation. */
+export function drawDrill(g, f = 0, s = 1) {
+  g.fillStyle(0xb9c2d3).fillTriangle(0, 0, 40 * s, 0, 20 * s, 30 * s);
+  g.fillStyle(0x7d879b);
+  for (let i = 0; i < 4; i++) {
+    const y = 3 + i * 7 + f * 3.5;
+    const half = 20 * (1 - y / 30);
+    g.fillTriangle((20 - half) * s, y * s, (20 + half) * s, y * s, (20 + half * 0.6) * s, (y + 3) * s);
+  }
+  g.fillStyle(0xffffff, 0.5).fillTriangle(6 * s, 0, 12 * s, 0, 20 * s, 26 * s);
 }
 
 export function makeTextures(scene) {
@@ -63,37 +100,8 @@ export function makeTextures(scene) {
   }
 
   // ---- the drill pod (faces down; the Mine scene rotates it for left/right)
-  make(scene, 'pod', 64, 64, (g) => {
-    // treads (top, since the drill points down the pod "back" is up)
-    g.fillStyle(0x3a3f4b).fillRoundedRect(4, 2, 56, 14, 6);
-    g.fillStyle(0x596070);
-    for (let i = 0; i < 5; i++) g.fillCircle(12 + i * 10, 9, 4);
-    // body
-    g.fillStyle(0xf2a516).fillRoundedRect(6, 12, 52, 34, 9);
-    g.fillStyle(0xffc83d).fillRoundedRect(6, 12, 52, 22, 9);
-    // hazard stripe
-    g.fillStyle(0x2b2f3a).fillRect(10, 36, 44, 6);
-    g.fillStyle(0xffc83d);
-    for (let i = 0; i < 5; i++) g.fillTriangle(12 + i * 9, 42, 17 + i * 9, 36, 20 + i * 9, 36);
-    // cockpit window
-    g.fillStyle(0x23314a).fillCircle(32, 24, 9);
-    g.fillStyle(0x6ff2ff).fillCircle(32, 24, 7);
-    g.fillStyle(0xffffff, 0.8).fillCircle(29, 21, 2.5);
-    // drill mount
-    g.fillStyle(0x8a93a6).fillRect(20, 44, 24, 6);
-  });
-  for (let f = 0; f < 2; f++) {
-    make(scene, `drill${f}`, 40, 30, (g) => {
-      g.fillStyle(0xb9c2d3).fillTriangle(0, 0, 40, 0, 20, 30);
-      g.fillStyle(0x7d879b);
-      for (let i = 0; i < 4; i++) {
-        const y = 3 + i * 7 + f * 3.5;
-        const half = 20 * (1 - y / 30);
-        g.fillTriangle(20 - half, y, 20 + half, y, 20 + half * 0.6, y + 3);
-      }
-      g.fillStyle(0xffffff, 0.5).fillTriangle(6, 0, 12, 0, 20, 26);
-    });
-  }
+  make(scene, 'pod', 64, 64, (g) => drawPod(g, 1));
+  for (let f = 0; f < 2; f++) make(scene, `drill${f}`, 40, 30, (g) => drawDrill(g, f, 1));
 
   // ---- drone
   make(scene, 'drone', 40, 28, (g) => {

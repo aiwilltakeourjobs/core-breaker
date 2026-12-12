@@ -28,6 +28,13 @@ async function boot() {
   const S = getSave();
   await loadFont();
 
+  // Dev-only cover capture: /?capture=cover&w=1920&h=1080&name=cover-landscape
+  const q = new URLSearchParams(location.search);
+  // import.meta.env.DEV is false in `npm run build`, so the cover scene is not in the upload.
+  const capture = import.meta.env.DEV && cg.env !== 'crazygames' && q.get('capture') === 'cover';
+  const CoverScene = capture ? (await import('./scenes/Cover.js')).CoverScene : null;
+  const size = capture ? { width: Number(q.get('w')) || 1920, height: Number(q.get('h')) || 1080 } : { width: WIDTH, height: HEIGHT };
+
   const game = new Phaser.Game({
     type: Phaser.AUTO, // WebGL, Canvas fallback
     parent: 'game',
@@ -37,11 +44,11 @@ async function boot() {
     scale: {
       mode: Phaser.Scale.FIT, // letterboxed 16:9 at any window size
       autoCenter: Phaser.Scale.CENTER_BOTH,
-      width: WIDTH,
-      height: HEIGHT,
+      ...size,
     },
     input: { activePointers: 2 },
-    scene: [BootScene, PreloadScene, BaseScene, MineScene, PauseScene, ResultsScene],
+    scene: capture ? [BootScene, PreloadScene, CoverScene] : [BootScene, PreloadScene, BaseScene, MineScene, PauseScene, ResultsScene],
+    callbacks: { preBoot: (g) => capture && g.registry.set('firstScene', 'Cover') },
   });
   initSound(game);
   initSfx(game);

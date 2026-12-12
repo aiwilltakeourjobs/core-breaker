@@ -1,13 +1,15 @@
-# Core Breaker (working title)
+# Only 1% Reach the Core
 
 A 2D dig-down incremental game for [CrazyGames](https://www.crazygames.com), built with Phaser 4. You drill down through five zones, chain breaks into OVERDRIVE, get winched up when the fuel runs out, buy permanent upgrades, and dig deeper.
 
-The name is a working title. The final name is still to be chosen ("Neon Core Breaker" already exists on CrazyGames).
+The repo and the internal id keep the old working title, "Core Breaker".
+
+Covers: `npm run dev`, then open `/?capture=cover&w=1920&h=1080&name=cover-landscape` (also 800×1200 portrait and 800×800 square). The dev server saves each PNG into `covers/`.
 
 ```bash
 npm install
 npm run dev       # http://127.0.0.1:8080 (CrazyGames SDK in 'local' mode with demo ads)
-npm run build     # dist/ + release/core-breaker-<version>.zip, with the upload checks
+npm run build     # dist/ + release/only-1-percent-reach-the-core-<version>.zip, with the upload checks
 npm run preview   # build, then serve dist/ (the exact upload)
 node tools/balance-sim.mjs --table   # pacing and cost tables from src/data/balance.js
 ```

@@ -1,4 +1,4 @@
-# Core Breaker: asset plan
+# Only 1% Reach the Core: asset plan
 
 **Status:** research only. **Nothing has been downloaded.** Each download in §5 needs the user's OK first.
 **Researched:** 2026-12-12. Licenses were read on each source page, either the pack page itself or the site's license page.

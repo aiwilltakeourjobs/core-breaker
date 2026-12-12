@@ -1,5 +1,5 @@
 // Per-game settings.
-export const GAME_ID = 'core-breaker'; // namespaces the localStorage fallback so games on one origin don't share saves
+export const GAME_ID = 'core-breaker'; // internal id (the game's old working title); keep it so saves survive. Namespaces the localStorage fallback so games on one origin don't share saves
 export const WIDTH = 1280; // logical 16:9 resolution; the Scale manager letterboxes it to any screen
 export const HEIGHT = 720;
 // Lilita One (OFL) replaces this once it is bundled; until then a bold system stack.
