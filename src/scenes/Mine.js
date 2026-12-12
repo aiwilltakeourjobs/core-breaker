@@ -1,11 +1,11 @@
 import Phaser from 'phaser';
 import cg from '@cg';
-import { TILE, COLS, SHAFT_X, SURFACE_Y, C, tapSize, view } from '../config.js';
+import { TILE, COLS, SHAFT_X, SURFACE_Y, C, tapSize, view, isTouch } from '../config.js';
 
 const WORLD_W = SHAFT_X * 2 + COLS * TILE; // 1280: the world is as wide as the desktop screen
 const SIDE_TILES = 8; // wall tiles drawn beside the shaft (enough for a 2.4:1 screen)
-import { CFG, ZONES, RARE_MULT, CORE_DEPTH, MILESTONES, fx, zoneAt, zoneIndex, isSealRow, blockHp, oreValue } from '../data/balance.js';
-import { depthGauge, nextMilestone } from '../gauge.js';
+import { CFG, ZONES, UPGRADES, RARE_MULT, CORE_DEPTH, MILESTONES, fx, zoneAt, zoneIndex, isSealRow, blockHp, oreValue, milestoneGems, bedrockAt } from '../data/balance.js';
+import { depthGauge, nextMilestone, milestoneReward, prevMilestone } from '../gauge.js';
 import { getSave, writeSave, addGems } from '../save.js';
 import { fmt } from '../format.js';
 import { play, drillLoop, stopAll } from '../sfx.js';
@@ -328,8 +328,27 @@ export class MineScene extends Phaser.Scene {
       // dive meets one), then about 1 in 400 blocks deeper. A hash, not R(), picks them, so
       // the rest of the layout stays the same.
       const hsh = Math.imul((this.seed ^ Math.imul(r + 11, 2654435761) ^ Math.imul(c + 3, 40503)) >>> 0, 2246822519) >>> 0;
-      const gcol = START_COL - 2 + (Math.imul(this.seed ^ (r * 7919), 2654435761) >>> 0) % 5;
+      const offPath = (k, salt) => {
+        const h = Math.imul(this.seed ^ Math.imul(k + salt, 2246822519), 3266489917) >>> 0;
+        return { h, side: h & 1 ? 1 : -1 };
+      };
+      const g = offPath(r, 7919);
+      const gcol = START_COL + g.side * (1 + ((g.h >>> 1) % 2)); // never the straight-down column
       if (!seal && kind !== 'core' && ((d === 16 || d === 19) ? c === gcol : d > 20 && hsh % 400 === 0)) kind = 'geode';
+      if (!seal && kind !== 'core' && kind !== 'geode') {
+        // Round 2, "steering pays": the straight-down column is a little poorer...
+        if (c === START_COL && !this.firstRun && (kind === 'ore' || kind === 'rare') && hsh & 1) kind = 'soft';
+        // ...and every few metres there is a 2-ore pocket 1-2 columns off it,
+        const pk = offPath(Math.floor(d / CFG.pocketEvery), 17);
+        const inPocket = d >= 4 && d % CFG.pocketEvery >= 2 && d % CFG.pocketEvery <= 3;
+        if (inPocket && c === START_COL + pk.side * (1 + ((pk.h >>> 1) % 2))) kind = (pk.h >>> 3) % 6 === 0 ? 'rare' : 'ore';
+        // and a fuel cell 2-3 columns off it
+        const fk = offPath(Math.floor(d / CFG.fuelEvery), 31);
+        if (d >= 8 && d % CFG.fuelEvery === 9 && c === START_COL + fk.side * (2 + ((fk.h >>> 1) % 2))) kind = 'fuel';
+        // From 45 m, bedrock slabs (can't be drilled) make you steer around them
+        const slab = bedrockAt(d, offPath(r, 53).h);
+        if (slab && c >= slab.from && c < slab.from + slab.len) kind = 'bedrock';
+      }
       row[c] = this.makeCell(kind, c, r, d, z, R); // always made, so the seed's random sequence stays the same
       if (this.broken.has(r * COLS + c)) {
         this.destroyCell(row[c]);
@@ -362,7 +381,12 @@ export class MineScene extends Phaser.Scene {
       tint = 0xff4fd8;
       hpMult = CFG.sealHpMult;
     } else if (kind === 'fuel') {
-      key = 'glass';
+      key = 'stone';
+      tint = 0x3a4a40;
+      hpMult = 1;
+    } else if (kind === 'bedrock') {
+      key = 'rock';
+      tint = 0x34384a;
       hpMult = 1;
     } else if (kind === 'geode') {
       key = 'greystone_ruby';
@@ -387,9 +411,11 @@ export class MineScene extends Phaser.Scene {
     cell.img = this.add.image(x, y, key).setScale(S_TILE).setTint(tint);
     this.tileLayer.add(cell.img);
     if (kind === 'fuel') {
-      cell.over = this.add.image(x, y, 'fuelcell').setScale(S_TILE);
-      this.tileLayer.add(cell.over);
-      this.tweens.add({ targets: cell.over, alpha: 0.6, duration: 600, yoyo: true, repeat: -1 });
+      // a world block with a green glow behind it (not a sticker on top)
+      cell.glow = this.add.image(x, y, 'glow').setDisplaySize(TILE * 1.8, TILE * 1.8).setBlendMode('ADD').setTint(0x38e07b).setAlpha(0.55);
+      cell.over = this.add.image(x, y, 'fuelblock').setScale(S_TILE);
+      this.tileLayer.add([cell.glow, cell.over]);
+      this.tweens.add({ targets: cell.glow, alpha: 0.2, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
     }
     if (kind === 'rare' || kind === 'ore' || cell.crystal) {
       // a soft glow behind ore so it reads at a glance (steering toward ore is the core skill)
@@ -398,6 +424,11 @@ export class MineScene extends Phaser.Scene {
       cell.over.setTint(kind === 'rare' || kind === 'ore' ? def.gemTint : tint);
       this.tileLayer.add(cell.over);
       if (kind !== 'ore' || R() < 0.5) this.tweens.add({ targets: cell.over, alpha: a * 0.4, duration: 700 + R() * 600, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    }
+    if (kind === 'bedrock') {
+      cell.maxHp = cell.hp = Infinity;
+      cell.over = this.add.image(x, y, 'bedrock').setScale(S_TILE);
+      this.tileLayer.add(cell.over);
     }
     if (kind === 'geode') {
       // a bright pink glow and a ruby on the rock, so it reads as treasure at a glance
@@ -426,6 +457,7 @@ export class MineScene extends Phaser.Scene {
     cell.img?.destroy();
     cell.over?.destroy();
     cell.gem?.destroy();
+    cell.glow?.destroy();
     cell.crack?.destroy();
   }
 
@@ -579,11 +611,12 @@ export class MineScene extends Phaser.Scene {
     this.hudTextW = pw - 16;
     this.gemTextW = pw - 70;
     // left: depth
-    hud(plate(this, lx, 87, pw, 150, { alpha: 0.85 }));
+    hud(plate(this, lx, 92, pw, 160, { alpha: 0.85 }));
     hud(text(this, lx, 34, 'DEPTH', 17, C.dim));
-    this.depthText = hud(text(this, lx, 74, '0 m', 44, C.text));
-    this.bestText = hud(text(this, lx, 112, `Best ${this.S.bestDepth} m`, 18, C.gold));
-    this.nextText = hud(text(this, lx, 138, '', 17, C.cyan));
+    this.depthText = hud(text(this, lx, 72, '0 m', 44, C.text));
+    this.bestText = hud(text(this, lx, 108, `Best ${this.S.bestDepth} m`, 18, C.gold));
+    this.nextText = hud(text(this, lx, 133, '', 17, C.cyan));
+    this.buildNextBar(hud, lx, 155, pw - 28);
     // momentum (left, below)
     hud(plate(this, lx, 207, pw, 70, { alpha: 0.85 }));
     hud(text(this, lx, 188, 'MOMENTUM', 17, C.dim));
@@ -594,7 +627,7 @@ export class MineScene extends Phaser.Scene {
     this.odText = hud(fit(text(this, lx, 220, 'OVERDRIVE!', 26, '#ff9f1c'), pw - 12)).setVisible(false);
     // left, bottom: Recall, and Blast above it
     const by = H - 12 - bh / 2;
-    const recallLabel = cg.deviceType() === 'desktop' ? 'Recall (R)' : 'Recall'; // no key hint on touch devices
+    const recallLabel = cg.deviceType() === 'desktop' && !isTouch() ? 'Recall (R)' : 'Recall'; // no key hint on touch screens
     const btnW = Math.min(pw, Math.ceil(180 / view.css)); // no wider than ~180 CSS px
     this.recallBtn = hud(button(this, lx, by, recallLabel, () => this.endRun('recall'), { width: btnW, height: bh, size: 24, color: 0x2a3b5c, textColor: '#e8f0ff' }));
     this.blastBtn = hud(button(this, lx, by - bh - 10, `Blast ×${this.blasts}`, () => this.blast(), { width: btnW, height: bh, size: 24, color: 0xe8453c, textColor: '#ffffff' }));
@@ -633,11 +666,12 @@ export class MineScene extends Phaser.Scene {
     this.hudTextW = pw - 16;
     this.gemTextW = pw - 70;
     // depth (left)
-    hud(plate(this, lx, 74, pw, 124, { alpha: 0.88 }));
-    hud(text(this, lx, 28, 'DEPTH', 17, C.dim));
-    this.depthText = hud(text(this, lx, 62, '0 m', 40, C.text));
+    hud(plate(this, lx, 80, pw, 140, { alpha: 0.88 }));
+    hud(text(this, lx, 26, 'DEPTH', 17, C.dim));
+    this.depthText = hud(text(this, lx, 61, '0 m', 40, C.text));
     this.bestText = hud(text(this, lx, 96, `Best ${this.S.bestDepth} m`, 17, C.gold));
-    this.nextText = hud(text(this, lx, 120, '', 17, C.cyan));
+    this.nextText = hud(text(this, lx, 118, '', 17, C.cyan));
+    this.buildNextBar(hud, lx, 138, pw - 24);
     // gems this run (middle top) + momentum (middle bottom), both labelled
     hud(plate(this, cx, 46, pw, 68, { alpha: 0.88 }));
     hud(text(this, cx, 24, 'THIS RUN', 17, C.dim));
@@ -659,9 +693,9 @@ export class MineScene extends Phaser.Scene {
     this.fuelBar = hud(this.add.rectangle(rx - bw / 2 + 4, 92, bw - 8, 26, 0x38e07b).setOrigin(0, 0.5));
     this.fuelHorizontal = true;
     // the depth gauge, full width under the bar
-    hud(this.add.rectangle(W / 2, 170, W, 60, 0x0a0f1c, 0.55));
-    this.gauge = depthGauge(this, { x: 26, y: 156, len: W - 64, vertical: false, best: this.S.bestDepth, thick: 14, add: hud });
-    this.hudTop = 204; // keep the pod and the rig below this (camTarget)
+    hud(this.add.rectangle(W / 2, 182, W, 60, 0x0a0f1c, 0.55));
+    this.gauge = depthGauge(this, { x: 26, y: 168, len: W - 64, vertical: false, best: this.S.bestDepth, thick: 14, add: hud });
+    this.hudTop = 216; // keep the pod and the rig below this (camTarget)
     // thumb buttons: ~64 CSS px tall (96 game px on a phone, less on a tablet), and no
     // wider than a thumb needs, so they don't cover the playfield on big screens
     const bh = Math.max(tapSize(), Math.min(96, Math.ceil(64 / view.css)));
@@ -672,6 +706,28 @@ export class MineScene extends Phaser.Scene {
     this.recallBtn = hud(button(this, m + recallW / 2, by, 'Recall', () => this.endRun('recall'), { width: recallW, height: bh, size: 30, color: 0x2a3b5c, textColor: '#e8f0ff' }));
     this.blastBtn = hud(button(this, 2 * m + recallW + blastW / 2, by, `Blast ×${this.blasts}`, () => this.blast(), { width: blastW, height: bh, size: 28, color: 0xe8453c, textColor: '#ffffff' }));
     this.pauseBtn = hud(iconButton(this, W - m - bh / 2, by, 'ui-pause', () => this.pauseGame(), bh));
+  }
+
+  // a short bar from the last milestone to the next one: the marker moves every few metres
+  buildNextBar(hud, x, y, w) {
+    hud(this.add.rectangle(x, y, w, 8, 0x0a0f1c, 0.9).setStrokeStyle(1, 0x3b5b8a));
+    this.nextBar = hud(this.add.rectangle(x - w / 2 + 1, y, w - 2, 6, 0x6ff2ff).setOrigin(0, 0.5));
+    this.nextBar.scaleX = 0;
+  }
+
+  reachMilestone(d) {
+    const gems = milestoneGems(d);
+    const h = this.haul.get('Milestones') || { n: 0, gems: 0 };
+    h.n++;
+    h.gems += gems;
+    this.haul.set('Milestones', h);
+    this.runGems += gems;
+    this.updateHud(true);
+    play('chest');
+    this.fxStars.explode(12, this.pod.x, this.pod.y);
+    const unlock = UPGRADES.find((u) => u.unlock === d);
+    const extra = unlock ? `\nNew upgrade: ${unlock.name}` : '';
+    if (d !== CORE_DEPTH) toast(this, `${d} m milestone!  +${fmt(gems)} gems${extra}`, { y: this.toastY(), color: C.gold, size: 26, hold: 1800 });
   }
 
   /** Where toasts go: under the HUD. */
@@ -715,27 +771,47 @@ export class MineScene extends Phaser.Scene {
     this.input.keyboard.on('keydown-R', () => this.endRun('recall'));
     this.input.keyboard.on('keydown-ESC', () => this.pauseGame());
     this.input.keyboard.on('keydown-P', () => this.pauseGame());
-    this.lastInput = cg.deviceType() === 'desktop' ? 'key' : 'touch';
+    this.lastInput = isTouch() ? 'touch' : cg.deviceType() === 'desktop' ? 'key' : 'touch';
     this.input.keyboard.on('keydown', () => (this.lastInput = 'key'));
-    this.input.on('pointerdown', (p) => (this.lastInput = p.wasTouch ? 'touch' : 'mouse'));
-    // Pointer controls (phones first, so nobody has to hold the screen for a whole run):
+    this.input.on('pointerdown', (p) => (this.lastInput = p.wasTouch || isTouch() ? 'touch' : 'mouse'));
+    // keys: a quick press works like a tap (↓ starts auto-drill, ↑ stops, ← → one column);
+    // holding a key still steers while held
+    const keyTap = (fn) => (e) => !e.repeat && !this.over && fn();
+    for (const k of ['DOWN', 'S']) this.input.keyboard.on(`keydown-${k}`, keyTap(() => this.autoDrill && (this.sticky = 'down')));
+    for (const k of ['UP', 'W']) this.input.keyboard.on(`keydown-${k}`, keyTap(() => ((this.sticky = null), (this.steerCol = null))));
+    for (const [k, dx] of [['LEFT', -1], ['A', -1], ['RIGHT', 1], ['D', 1]]) this.input.keyboard.on(`keydown-${k}`, keyTap(() => (this.steerCol = Phaser.Math.Clamp(this.gx + dx, 0, COLS - 1))));
+    // Pointer controls (phones first): tap where you want to dig.
     // - tap below the pod: auto-drill down until you tap the pod (or above it) to stop
-    // - tap beside the pod: drill one block that way, then carry on
+    // - tap another column (beside or below): the pod steers to that column, then carries
+    //   on down (a fuel can or ore diagonally below is reached, not slid past)
     // - press and hold anywhere: steer live, like before (drag to change direction)
-    // With Auto-drill off in Settings, a tap drills one block in that direction.
+    // With Auto-drill off in Settings, a tap moves one block / to the column, then stops.
     this.pointerOnUi = false;
     this.sticky = null; // auto-drill direction ('down' or null)
     this.oneShot = null; // a single tapped move: { dir, gx, gy }
+    this.steerCol = null; // a column the pod is steering to
     this.autoDrill = this.S.settings.autoDrill !== false;
     this.input.on('pointerdown', (p) => {
       this.pointerOnUi = this.input.hitTestPointer(p).length > 0;
       if (this.pointerOnUi || this.over) return;
       const dir = this.pointerDir(p);
-      if (this.autoDrill && dir === 'down') this.sticky = 'down';
-      else if (this.autoDrill && (dir === 'stop' || dir === 'up')) {
+      const w = this.cameras.main.getWorldPoint(p.x, p.y);
+      const tc = Phaser.Math.Clamp(Math.floor((w.x - SHAFT_X) / TILE), 0, COLS - 1);
+      const tr = Math.floor((w.y - SURFACE_Y) / TILE);
+      if (dir === 'stop') {
         this.sticky = null;
-        this.oneShot = dir === 'up' ? { dir, gx: this.gx, gy: this.gy } : null;
-      } else this.oneShot = { dir: dir === 'stop' ? 'down' : dir, gx: this.gx, gy: this.gy };
+        this.steerCol = null;
+        this.oneShot = this.autoDrill ? null : { dir: 'down', gx: this.gx, gy: this.gy };
+      } else if (tc !== this.gx && tr >= this.gy - 1) {
+        this.steerCol = tc;
+        if (tr > this.gy && this.autoDrill) this.sticky = 'down';
+      } else if (dir === 'down') {
+        if (this.autoDrill) this.sticky = 'down';
+        else this.oneShot = { dir, gx: this.gx, gy: this.gy };
+      } else {
+        if (dir === 'up') this.sticky = null;
+        this.oneShot = { dir, gx: this.gx, gy: this.gy };
+      }
       if (this.firstRun && dir === 'down' && this.autoDrill) this.tutAuto = true;
     });
     this.input.on('pointerup', () => (this.pointerOnUi = false));
@@ -764,6 +840,11 @@ export class MineScene extends Phaser.Scene {
     if (p.isDown && !this.pointerOnUi && p.getDuration() > 260) {
       const d = this.pointerDir(p);
       return d === 'stop' ? null : d;
+    }
+    // steering to a tapped column (one column at a time)
+    if (this.steerCol != null) {
+      if (this.steerCol === this.gx) this.steerCol = null;
+      else return this.steerCol > this.gx ? 'right' : 'left';
     }
     // a tapped single move: done once the pod has left the cell it was tapped from
     const o = this.oneShot;
@@ -835,6 +916,10 @@ export class MineScene extends Phaser.Scene {
           if (dy < 0) this.beginMove(tx, ty, this.moveTime * 1.6, 'move');
           else this.beginMove(tx, ty, this.moveTime, 'move');
           motor = true;
+        } else if (this.get(tx, ty)?.kind === 'bedrock') {
+          this.stopDrill();
+          this.hitBedrock(this.get(tx, ty));
+          if (dx) this.steerCol = null; // can't steer through it
         } else {
           this.drillAt(tx, ty, dt);
           motor = true;
@@ -849,6 +934,18 @@ export class MineScene extends Phaser.Scene {
       this.burnFuel(dt * fx.burn(this.L));
     }
     this.gemLogic(dt);
+  }
+
+  hitBedrock(cell) {
+    this.blockedAt = this.clock;
+    if (this.clock - (this.bedrockSfx || -9) < 0.7) return;
+    this.bedrockSfx = this.clock;
+    play('deny');
+    this.fxSparks.explode(4, this.cellX(cell.c), this.cellY(cell.r) - TILE / 2);
+    if (!this.S.tips.bedrock) {
+      this.S.tips.bedrock = true;
+      toast(this, "Bedrock can't be drilled: steer around it!", { y: this.toastY() + 40, color: '#ffd23f', size: 24, hold: 2600 });
+    }
   }
 
   beginMove(tx, ty, dur, mode) {
@@ -868,10 +965,7 @@ export class MineScene extends Phaser.Scene {
     if (d > this.maxDepth) {
       this.maxDepth = d;
       // a toast for milestones past your best (not every metre)
-      if (d > this.S.bestDepth && MILESTONES.includes(d) && d !== CORE_DEPTH) {
-        toast(this, `NEW BEST: ${d} m!`, { y: this.toastY(), color: C.gold, size: 30 });
-        play('chest');
-      }
+      if (d > this.S.bestDepth && MILESTONES.includes(d)) this.reachMilestone(d);
       if (d >= CORE_DEPTH && !this.S.core) this.reachCore();
     }
     const zi = zoneIndex(d);
@@ -904,6 +998,7 @@ export class MineScene extends Phaser.Scene {
   drillAt(c, r, dt) {
     const cell = this.get(c, r);
     if (!cell || cell === 'wall') return;
+    if (cell.kind === 'bedrock') return this.hitBedrock(cell);
     if (this.drillCell !== cell) {
       this.drillCell = cell;
       this.mode = 'drill';
@@ -1028,7 +1123,7 @@ export class MineScene extends Phaser.Scene {
       } else toast(this, 'GEODE!', { y: this.toastY() + 40, color: '#ff9ae8', size: 30, hold: 700 });
     }
     if (cell.kind === 'fuel') {
-      const add = this.tank * CFG.fuelCellShare;
+      const add = Math.min(this.tank, CFG.fuelCellFuel);
       this.fuel = Math.min(this.tank, this.fuel + add);
       this.fxBubbles.explode(16, x, y);
       play('glug');
@@ -1224,12 +1319,14 @@ export class MineScene extends Phaser.Scene {
     h.n++;
     h.gems += total;
     this.haul.set(source, h);
+    this.runGems += total; // counted now, so "This run" never lags behind the flying gems
+    this.updateHud();
     for (let i = 0; i < n; i++) {
       const g = this.add.image(x, y, key).setScale(0.26).setTint(tint);
       this.gemLayer.add(g);
       const a = Phaser.Math.FloatBetween(-Math.PI * 0.9, -Math.PI * 0.1);
       const sp = Phaser.Math.Between(160, 340);
-      Object.assign(g, { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, age: 0, value: base + (i < total - base * n ? 1 : 0), homing: false, rest: false });
+      Object.assign(g, { vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, age: 0, value: 0, homing: false, rest: false });
       this.gems.push(g);
     }
   }
@@ -1283,7 +1380,6 @@ export class MineScene extends Phaser.Scene {
   }
 
   collectGem(g) {
-    this.runGems += g.value;
     this.gemCombo = this.clock - (this.lastGemT || -9) < 0.25 ? (this.gemCombo || 0) + 1 : 0;
     this.lastGemT = this.clock;
     play('ding', { rate: 1 + Math.min(12, this.gemCombo) * 0.06 });
@@ -1360,7 +1456,7 @@ export class MineScene extends Phaser.Scene {
     for (let ox = -1; ox <= 1; ox++) {
       for (let oy = -1; oy <= 1; oy++) {
         const c = this.get(cx + ox, cy + oy);
-        if (c && c !== 'wall' && !c.liquid && !(cx + ox === this.gx && cy + oy === this.gy)) this.breakCell(c, { blast: true });
+        if (c && c !== 'wall' && !c.liquid && c.kind !== 'bedrock' && !(cx + ox === this.gx && cy + oy === this.gy)) this.breakCell(c, { blast: true });
       }
     }
   }
@@ -1372,12 +1468,13 @@ export class MineScene extends Phaser.Scene {
   }
 
   tutorialHint() {
-    if (!this.firstRun) return '';
     const touch = this.lastInput === 'touch';
     const mouse = this.lastInput === 'mouse';
+    if (this.clock - (this.blockedAt ?? -9) < 0.4 && this.steerCol == null) return touch ? 'Bedrock! Tap beside the pod to go around' : mouse ? 'Bedrock! Click beside the pod to go around' : 'Bedrock! Steer ← → around it';
+    if (!this.firstRun) return '';
     const auto = this.autoDrill;
     if (this.tutStep < 1 && !this.tutAuto) return touch ? (auto ? 'Tap below the pod to drill ↓' : 'Tap or hold below the pod to drill ↓') : mouse ? (auto ? 'Click below the pod to drill ↓' : 'Hold the mouse below the pod to drill ↓') : 'Hold ↓ (or S) to drill';
-    if (this.tutStep < 3 && this.oreBeside()) return touch ? 'Tap beside the pod to grab the ore!' : mouse ? 'Click beside the pod to grab the ore!' : 'Steer ← → to grab the ore!';
+    if (this.tutStep < 3 && this.oreBeside()) return touch ? 'Tap the ore to grab it!' : mouse ? 'Click the ore to grab it!' : 'Steer ← → to grab the ore!';
     if (this.tutStep < 3 && this.sticky && (touch || mouse) && this.blocksBroken < 8) return touch ? 'Tap the pod to stop' : 'Click the pod to stop';
     return '';
   }
@@ -1497,8 +1594,11 @@ export class MineScene extends Phaser.Scene {
       this._hudDepth = depth;
       fit(this.depthText.setText(`${depth} m`), this.hudTextW);
       if (depth > this.S.bestDepth) fit(this.bestText.setText(`Best ${depth} m ★`), this.hudTextW);
-      const next = nextMilestone(Math.max(depth, this.S.bestDepth));
-      fit(this.nextText.setText(next === CORE_DEPTH ? `Core: ${CORE_DEPTH} m` : `Next: ${next} m`), this.hudTextW);
+      const best = Math.max(depth, this.S.bestDepth, this.maxDepth);
+      const next = nextMilestone(best);
+      fit(this.nextText.setText(`${next} m: ${milestoneReward(next)}`), this.hudTextW);
+      const prev = prevMilestone(next);
+      this.nextBar.scaleX = Phaser.Math.Clamp((depth - prev) / (next - prev), 0, 1);
       this.gauge.setDepth(depth).setBest(Math.max(this.S.bestDepth, this.maxDepth));
     }
     const g = Math.floor(this.runGems);
@@ -1557,10 +1657,18 @@ export class MineScene extends Phaser.Scene {
     const midDepth = (this.startRow + this.maxDepth) / 2;
     const rubble = this.blocksBroken > 0 ? Math.max(1, Math.round(this.blocksBroken * CFG.rubbleGems * CFG.valueGrowth ** midDepth * fx.gemMult(this.L) * fx.collect(this.L))) : 0;
     this.runGems = Math.round(this.runGems);
-    const total = this.runGems + rubble + droneGems;
-    const breakdown = [...this.haul.entries()].sort((a, b) => b[1].gems - a[1].gems).map(([label, h]) => ({ label, n: h.n, gems: h.gems }));
+    let depthBonus = 0;
+    for (let d = this.startRow + 1; d <= this.maxDepth; d++) depthBonus += CFG.depthBonus * oreValue(d) * fx.gemMult(this.L);
+    depthBonus = Math.round(depthBonus);
+    const newMetres = Math.max(0, this.maxDepth - this.startRow);
+    const total = this.runGems + rubble + depthBonus + droneGems;
+    let breakdown = [...this.haul.entries()].map(([label, h]) => ({ label, n: h.n, gems: h.gems }));
+    if (depthBonus) breakdown.push({ label: 'Depth', n: newMetres, unit: 'm', gems: depthBonus });
     if (rubble) breakdown.push({ label: 'Rubble', n: this.blocksBroken, unit: 'blocks', gems: rubble });
     if (droneGems) breakdown.push({ label: 'Drones', gems: droneGems });
+    breakdown.sort((a, b) => b.gems - a.gems);
+    // the card has room for 5 rows: fold the smallest into "Other" so the rows always add up to the total
+    if (breakdown.length > 5) breakdown = [...breakdown.slice(0, 4), { label: 'Other', gems: breakdown.slice(4).reduce((t, x) => t + x.gems, 0) }];
     const newBest = this.maxDepth > S.bestDepth;
     // Bank the gems right away so nothing is lost if the tab closes on the results screen.
     addGems(total);
@@ -1576,7 +1684,7 @@ export class MineScene extends Phaser.Scene {
     writeSave();
     this.finalDepth = this.maxDepth;
     this.depthText.setText(`${this.maxDepth} m`);
-    const result = { reason, depth: this.maxDepth, start: this.startRow, gems: this.runGems, rubble, droneGems, total, breakdown, newBest, overdrives: this.overdrives, blocks: this.blocksBroken, activeSec, core: !!S.core };
+    const result = { reason, depth: this.maxDepth, start: this.startRow, gems: this.runGems, rubble, depthBonus, droneGems, total, breakdown, newBest, overdrives: this.overdrives, blocks: this.blocksBroken, activeSec, core: !!S.core };
 
     // winch ride: sputter, then race up to the surface
     play(reason === 'fuel' ? 'winch' : 'whoosh');

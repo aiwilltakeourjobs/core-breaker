@@ -10,6 +10,7 @@ import { isMuted } from '../sound.js';
 import { playMusic, setMusicEnabled } from '../music.js';
 import { iconKey, ICON_BADGE } from '../textures.js';
 import { depthGauge } from '../gauge.js';
+import { rankLine } from '../rank.js';
 import { CORE_DEPTH } from '../data/balance.js';
 
 const LIST_X = 6000; // the shop list lives off-screen, seen through its own camera
@@ -34,6 +35,12 @@ function layoutFor(W, H, S) {
   const locked = UPGRADES.some((u) => S.bestDepth < u.unlock);
   L.listH = (S.upgrades.drill === 0 && S.stats.runs >= 1 ? 40 : 8) + shownN * (L.cardH + 8) + (locked ? 64 : 0);
 
+  // best depth, the compact road-to-the-core strip and the 1% line (78 tall); on short
+  // screens one line and the strip (56 tall): the logo already says "Only 1% reach the core"
+  L.compactBest = H < 560;
+  L.bestH = L.compactBest ? 56 : 78;
+  L.bestY = 92 + L.bestH / 2;
+  const hudLow = 92 + L.bestH;
   if (L.portrait) {
     const top = clamp(Math.min(H - 380, H * 0.5), 545, 680); // the shop panel starts here (tall screens: more shop, less sky)
     L.digY = top - 78;
@@ -61,7 +68,7 @@ function layoutFor(W, H, S) {
       { x: L.areaW - 8 - icon / 2, y: PAD + icon * 1.5 + 10 },
     ];
     L.gw = Math.min(300, L.areaW - 2 * PAD - icon - 16);
-    L.dailyBtn = { x: PAD + 85, y: 150 + Math.max(58, tap) / 2, w: 170 };
+    L.dailyBtn = { x: PAD + 85, y: hudLow + 8 + Math.max(58, tap) / 2, w: 170 };
     // the panel fits its content (no empty bottom third), up to the full height
     const listWin = Math.min(H - 120, L.listH + 4);
     const panelH = 104 + listWin + 12;
@@ -72,12 +79,11 @@ function layoutFor(W, H, S) {
   }
   // HUD rows (gems, best depth, daily, drone income), then what is left for the rig
   L.gemsY = 51;
-  L.bestY = 120; // best depth + the compact road-to-the-core strip (56 tall)
   // portrait: the Daily button sits on the best-depth row, so that plate gives way
   L.bestW = L.portrait && daily ? Math.min(L.gw, L.dailyBtn.x - L.dailyBtn.w / 2 - 10 - PAD) : L.gw;
   const dailyBottom = daily ? L.dailyBtn.y + Math.max(58, tap) / 2 : 0;
-  L.dronesY = Math.max(148, dailyBottom) + 22;
-  L.hudBottom = drones ? L.dronesY + 14 : Math.max(148, dailyBottom);
+  L.dronesY = Math.max(hudLow, dailyBottom) + 22;
+  L.hudBottom = drones ? L.dronesY + 14 : Math.max(hudLow, dailyBottom);
   L.iconsBottom = Math.max(...L.icons.map((i) => i.y)) + icon / 2;
   // rig: biggest scale (and an x) at which it clears the HUD
   for (let rs = 1; rs >= 0.5; rs -= 0.05) {
@@ -229,10 +235,17 @@ export class BaseScene extends Phaser.Scene {
     this.gemIcon = this.add.image(PAD + 34, L.gemsY, 'gem-ui');
     this.gemText = fit(text(this, gx + 14, L.gemsY, fmt(S.gems), 40, C.cyan), L.gw - 90);
     // best depth
-    plate(this, PAD + L.bestW / 2, L.bestY, L.bestW, 56);
-    const bestLabel = S.core ? `★ Core reached · Best ${fmt(S.bestDepth)} m` : `Best ${fmt(S.bestDepth)} m  ·  Core ${CORE_DEPTH} m`;
-    fit(text(this, PAD + L.bestW / 2, L.bestY - 11, bestLabel, 20, C.gold), L.bestW - 20);
-    depthGauge(this, { x: PAD + 14, y: L.bestY + 10, len: L.bestW - 44, vertical: false, labels: false, best: S.bestDepth, thick: 8 }).setDepth(S.bestDepth);
+    plate(this, PAD + L.bestW / 2, L.bestY, L.bestW, L.bestH);
+    const left = Math.max(0, CORE_DEPTH - S.bestDepth);
+    if (L.compactBest) {
+      const label = S.core ? `★ Core reached · Best ${fmt(S.bestDepth)} m` : `Best ${fmt(S.bestDepth)} m  ·  ${fmt(left)} m to the core`;
+      fit(text(this, PAD + L.bestW / 2, L.bestY - 11, label, 20, C.gold), L.bestW - 20);
+      depthGauge(this, { x: PAD + 14, y: L.bestY + 10, len: L.bestW - 44, vertical: false, labels: false, best: S.bestDepth, thick: 8 }).setDepth(S.bestDepth);
+    } else {
+      fit(text(this, PAD + L.bestW / 2, L.bestY - 22, `Best ${fmt(S.bestDepth)} m  ·  Core ${CORE_DEPTH} m`, 20, C.gold), L.bestW - 20);
+      depthGauge(this, { x: PAD + 14, y: L.bestY - 4, len: L.bestW - 44, vertical: false, labels: false, best: S.bestDepth, thick: 8 }).setDepth(S.bestDepth);
+      fit(text(this, PAD + L.bestW / 2, L.bestY + 22, rankLine(S.bestDepth, !!S.core, { short: true }), 18, S.core ? C.gold : '#ff9ae8'), L.bestW - 20);
+    }
     // title on the first visits
     if (L.titlePos) {
       const t = this.add.container(L.titlePos.x, L.titlePos.y, [

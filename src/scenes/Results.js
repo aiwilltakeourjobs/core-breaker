@@ -4,6 +4,7 @@ import { C, tapSize } from '../config.js';
 import { UPGRADES, cost } from '../data/balance.js';
 import { getSave, writeSave, addGems, recordRun } from '../save.js';
 import { fmt } from '../format.js';
+import { rankLine } from '../rank.js';
 import { play } from '../sfx.js';
 import { text, panel, button, fit } from '../ui.js';
 
@@ -22,7 +23,7 @@ export class ResultsScene extends Phaser.Scene {
     cg.gameplayStop();
     const S = getSave();
     const r = this.r;
-    recordRun(r.activeSec, r.gems + (r.rubble || 0));
+    recordRun(r.activeSec, r.total - (r.droneGems || 0)); // everything the player dug
     writeSave();
     this.busy = false;
 
@@ -47,6 +48,7 @@ export class ResultsScene extends Phaser.Scene {
     const titleText = r.reason === 'recall' ? 'Recalled' : r.reason === 'fuel' ? 'Out of fuel' : 'Run over';
     const yTitle = at(64);
     const yDepth = at(72);
+    const yRank = at(30);
     const yRows = y + 8;
     y += 8 + rows.length * rowH + 10;
     const yLine = at(8);
@@ -84,6 +86,7 @@ export class ResultsScene extends Phaser.Scene {
       box.add(stamp);
       this.tweens.add({ targets: stamp, scale: 1, alpha: 1, delay: 450, duration: 260, ease: 'Back.out', onStart: () => play('chest') });
     }
+    box.add(fit(text(this, 0, top + yRank, rankLine(Math.max(S.bestDepth, r.depth), !!S.core), 20, S.core ? C.gold : '#ff9ae8'), bw - 40));
     rows.forEach((row, i) => {
       const ry = top + yRows + i * rowH + rowH / 2;
       const what = row.unit ? `${row.label} (${row.n} ${row.unit})` : row.n ? `${row.label} ×${row.n}` : row.label;

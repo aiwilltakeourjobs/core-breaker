@@ -19,7 +19,7 @@ const MINUTES = Number(args[args.indexOf('--minutes') + 1]) || 75;
 
 // ---------------------------------------------------------------- tunables
 // The numbers live in src/data/balance.js (shared with the game).
-import { CFG, ZONES, UPGRADES, RARE_MULT, CORE_DEPTH, cost, fx } from '../src/data/balance.js';
+import { CFG, ZONES, UPGRADES, RARE_MULT, CORE_DEPTH, MILESTONES, milestoneGems, cost, fx } from '../src/data/balance.js';
 export { CFG, ZONES, UPGRADES };
 
 // Overrides for quick tuning:  --set hpGrowth=1.02 --set drill.growth=1.4
@@ -36,7 +36,7 @@ const droneShare = L => CFG.droneShare * fx.drones(L) * fx.droneMul(L); // share
 const incomeRate = runs => { const r = runs.slice(-5); return r.reduce((a, x) => a + x.gems, 0) / r.reduce((a, x) => a + x.t + CFG.recallTime + CFG.shopTime, 0); }; // gems/s
 
 // ---------------------------------------------------------------- one run
-function playRun(L, deepest) {
+function playRun(L, deepest, best = deepest) {
   const P = fx.power(L) * CFG.overdriveAvg;
   const tank = fx.fuel(L);
   let fuel = tank, t = 0, gems = 0;
@@ -51,18 +51,27 @@ function playRun(L, deepest) {
     // a blast charge clears 9 blocks instantly; assume the player uses them on the hardest rows (~2 rows each)
     const blasted = blasts > 0 && hp(d) / P > 0.6 ? (blasts--, true) : false;
     const breakT = blasted ? 0.05 : Math.max(CFG.minBreak, hp(d) / P) * (1 - fx.crit(L));
-    rowT = blocksPerRow * (breakT + fx.moveTime(L));
+    // bedrock slabs from 45 m: a detour of ~2.5 extra blocks every `bedrockEvery` rows
+    const detour = d >= CFG.bedrockFrom ? 2.5 / CFG.bedrockEvery : 0;
+    rowT = (blocksPerRow + detour) * (breakT + fx.moveTime(L));
     rowFuel = rowT * fx.burn(L) + blocksPerRow * z.hazard * z.hazardFuel * (1 - fx.hull(L));
     const oreP = Math.min(0.6, z.ore * CFG.steer * fx.oreMult(L));
     // geodes (8 ores each): about half a geode per row at 16 and 19 m (1 in 5 columns, steered to), 1 in 400 blocks deeper
     const geode = d === 16 || d === 19 ? 0.5 / blocksPerRow : d > 20 ? 1 / 400 : 0;
-    const expOre = oreP + z.rare * CFG.steer * fx.oreMult(L) * RARE_MULT + geode * 8;
+    // ore pockets: 2 ores every `pocketEvery` m, 1-2 columns off the path; a casual player steers to ~half
+    const pocket = d >= 4 ? (2 * 0.5) / CFG.pocketEvery / blocksPerRow : 0;
+    const expOre = oreP + z.rare * CFG.steer * fx.oreMult(L) * RARE_MULT + geode * 8 + pocket;
     rowGems = blocksPerRow * (expOre * oreValue(d) * (1 + fx.crit(L) * 2) + CFG.rubbleGems * CFG.valueGrowth ** d) * fx.gemMult(L) * fx.collect(L);
     if (fuel < rowFuel) {
       if (!reserveUsed && fx.reserve(L) > 0) { reserveUsed = true; fuel += tank * fx.reserve(L); continue; }
       break;
     }
-    fuel -= rowFuel; t += rowT; gems += rowGems; d += 1;
+    // fuel cells every `fuelEvery` m off the path (picked up about half the time); a 1-in-110 cell anywhere
+    const fuelBack = CFG.fuelCellFuel * (0.5 / CFG.fuelEvery + 1.6 / 110);
+    // depth bonus per new metre, and a milestone bonus the first time past each milestone
+    rowGems += CFG.depthBonus * oreValue(d) * fx.gemMult(L);
+    if (MILESTONES.includes(d + 1) && d + 1 > best) rowGems += milestoneGems(d + 1);
+    fuel -= rowFuel - fuelBack; t += rowT; gems += rowGems; d += 1;
   }
   return { t, gems, depth: d, start };
 }
