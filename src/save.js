@@ -1,10 +1,10 @@
-// Save data (schema v1, docs/DESIGN.md section 8), stored under one key through
+// Save data (schema v2, docs/DESIGN.md section 8), stored under one key through
 // cg.save/cg.load: SDK.data on CrazyGames, localStorage elsewhere.
 import cg from '@cg';
 import { CFG, UPGRADES, STREAK_MULT, droneShare, fx } from './data/balance.js';
 
 export const SAVE_KEY = 'cb_save';
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 function fresh() {
   const now = Date.now();
@@ -25,15 +25,24 @@ function fresh() {
     ads: { lastAdAt: 0, lastRewardOfferRun: -99 },
     stats: { runs: 0, blocks: 0, overdrives: 0, playSec: 0, rewardedWatched: 0 },
     tutorial: { step: 0 },
-    settings: { shake: 1, flashes: true, music: true },
+    settings: { shake: 1, flashes: true, music: true, autoDrill: true },
+    core: null, // { at, runs, playSec } once the core is reached
+    tips: {}, // one-time tips already shown
   };
 }
 
-// Older versions are upgraded one step at a time. v1 is the first.
+// Older versions are upgraded one step at a time.
 function migrate(s) {
   if (!s || typeof s !== 'object') return null;
   if (typeof s.v !== 'number') return null;
-  // if (s.v === 1) { ...; s.v = 2; }
+  if (s.v === 1) {
+    // v2: gems are whole numbers; the core goal and one-time tips
+    s.gems = Math.round(Number(s.gems) || 0);
+    s.lifetimeGems = Math.round(Number(s.lifetimeGems) || 0);
+    s.core = null;
+    s.tips = {};
+    s.v = 2;
+  }
   return s;
 }
 
@@ -64,6 +73,11 @@ function validate(s) {
   out.tutorial = { ...f.tutorial, ...obj(s.tutorial) };
   out.settings = { ...f.settings, ...obj(s.settings) };
   out.seed = Number.isInteger(out.seed) ? out.seed : f.seed;
+  out.gems = Math.round(out.gems);
+  out.lifetimeGems = Math.round(out.lifetimeGems);
+  out.core = s.core && typeof s.core === 'object' ? s.core : null;
+  out.tips = obj(s.tips);
+  out.v = SAVE_VERSION;
   return out;
 }
 
@@ -120,7 +134,7 @@ export function computeOffline(now = Date.now()) {
   const secs = Math.min(away, capS);
   const gems = s.incomeRate * droneShare(L) * secs;
   if (away < 120 || L.drones < 1 || gems < 1) return { gems: 0, seconds: away, capped: false };
-  return { gems, seconds: secs, capped: away > capS };
+  return { gems: Math.floor(gems), seconds: secs, capped: away > capS };
 }
 
 // ---------------------------------------------------------------- daily crate
@@ -147,7 +161,7 @@ export function dailyState(now = Date.now()) {
   }
   streak = Math.max(1, streak);
   const mult = STREAK_MULT[Math.min(streak, STREAK_MULT.length) - 1] ?? 1;
-  const gems = Math.max(50, s.incomeRate * 60 * CFG.dailyMinutes) * mult;
+  const gems = Math.round(Math.max(50, s.incomeRate * 60 * CFG.dailyMinutes) * mult);
   return { unlocked, available: unlocked && !claimedToday && !clockBack, streak, mult, gems };
 }
 
@@ -163,6 +177,7 @@ export function claimDaily(now = Date.now()) {
 
 export function addGems(n) {
   if (!Number.isFinite(n) || n <= 0) return; // never let a bad number into the save
+  n = Math.round(n); // gems are whole numbers everywhere
   const s = getSave();
   s.gems += n;
   s.lifetimeGems += n;
