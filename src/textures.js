@@ -113,6 +113,27 @@ export function makeTextures(scene) {
   });
 
   // ---- fuel cell overlay (drawn on a glass tile)
+  // fuel block: a riveted metal crate filling the tile, a glowing green tank inside
+  make(scene, 'fuelblock', 128, 128, (g) => {
+    g.fillStyle(0x22302a).fillRect(0, 0, 128, 128);
+    g.fillStyle(0x3b4a42).fillRect(6, 6, 116, 116);
+    g.fillStyle(0x18221d).fillRect(16, 16, 96, 96);
+    g.fillStyle(0x7d8a84);
+    for (const [x, y] of [[12, 12], [116, 12], [12, 116], [116, 116]]) g.fillCircle(x, y, 5);
+    g.fillStyle(0x1f9c55).fillRoundedRect(34, 30, 60, 76, 12);
+    g.fillStyle(0x38e07b).fillRoundedRect(38, 34, 52, 68, 10);
+    g.fillStyle(0xb8ffd6).fillRoundedRect(46, 40, 10, 54, 5);
+    g.fillStyle(0x596070).fillRect(52, 20, 24, 12);
+    g.fillStyle(0x0d3d22).fillTriangle(64, 52, 76, 72, 52, 72).fillCircle(64, 76, 12);
+  });
+  // bedrock: dark stripes and bolts on the rock, so it reads as "can't drill this"
+  make(scene, 'bedrock', 128, 128, (g) => {
+    g.fillStyle(0x000000, 0.35);
+    for (let i = -128; i < 128; i += 32) g.fillTriangle(i, 128, i + 16, 128, i + 144, 0).fillTriangle(i, 128, i + 128, 0, i + 144, 0);
+    g.lineStyle(6, 0x0a0c14, 0.8).strokeRect(3, 3, 122, 122);
+    g.fillStyle(0x8a90a6);
+    for (const [x, y] of [[16, 16], [112, 16], [16, 112], [112, 112]]) g.fillCircle(x, y, 6);
+  });
   make(scene, 'fuelcell', 128, 128, (g) => {
     g.fillStyle(0x1a2a20, 0.85).fillRoundedRect(32, 22, 64, 86, 12);
     g.fillStyle(0x38e07b).fillRoundedRect(38, 40, 52, 62, 8);

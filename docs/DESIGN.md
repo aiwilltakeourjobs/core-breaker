@@ -94,11 +94,11 @@ Each zone has its own palette, background parallax, block set, ore pair, hazard,
 
 | # | Zone | Depth | Look | Blocks (HP multiplier) | Ores (gem value multiplier) | New rule / hazard |
 |---|---|---|---|---|---|---|
-| 1 | **Rustroot Crust** | 0–99 m | Warm browns and ochre. Grass and the rig at the top, roots and buried rusty pipes in the strata, soft daylight fading out. | Soil 1×, Clay 1.5×, Stone 2.5×, Boulder 6× | Copper 1×, Silverite 6× (rare) | None. Teaches drill, steer, fuel, Momentum. |
-| 2 | **Prism Caverns** | 100–249 m | Deep indigo dark with glowing crystal clusters in cyan, magenta and amber. Light comes from the crystals (additive glow sprites). | Shale 1×, Geode shell 2×, **Resonant crystal** 1.5×, Spire 6× | Amethyne 1×, Prismite 6× | **Resonance:** breaking a crystal cracks touching crystals of the same colour, which can chain-shatter (big, satisfying). Hazard: ceiling **shard spikes** drop when the block under them breaks and cost 2 fuel on a hit. |
-| 3 | **Cinder Veins** | 250–449 m | Black basalt with orange cracks, magma glow from below, heat-haze shader, floating embers. | Basalt 1×, Magma rock 1.5× (glows), Obsidian 6× | Ember garnet 1×, Sunstone 6× | **Lava pockets:** breaking a lava block releases lava that flows down 2–3 tiles over 1 s. Touching it burns 3 fuel per second. Vents puff every few seconds. |
-| 4 | **Rimefrost Vault** | 450–699 m | Pale blue ice with frozen ruins of an ancient machine civilisation (pillars, carved glyph panels, dead lamps). Snow dust drifts in. | Packed ice 1× (**slippery**), Permafrost 2×, Ruin brick 1.5×, Glacier plate 6× | Frostpearl 1×, Runecut sapphire 6×, **Relic cache** (gem burst of 25) | **Ice slide:** driving sideways on ice keeps sliding until hitting a block. **Frost vents** freeze the drill for 1 s (motor still burns fuel). |
-| 5 | **The Heartcore** | 700 m+ (endless) | An alien, organic world in magenta and teal. Sinew-like rock, glowing veins, and a slow heartbeat pulse that lights the whole screen. | Sinew rock 1×, **Vein** 1× (0.25× during a pulse), Chitin plate 6× | Corestone 1×, Void opal 6× | **Heartbeat:** every 8 s the core pulses. Veins go soft for 1 s (timing reward), the screen throbs and the pod is nudged up 1 tile. **Void pockets** drain 4 fuel per second while inside. Depth is endless, which feeds the leaderboard later. |
+| 1 | **Rustroot Crust** | 0–49 m | Warm browns and ochre. Grass and the rig at the top, roots and buried rusty pipes in the strata, soft daylight fading out. | Soil 1×, Clay 1.5×, Stone 2.5×, Boulder 6× | Copper 1×, Silverite 6× (rare) | None. Teaches drill, steer, fuel, Momentum. |
+| 2 | **Prism Caverns** | 50–169 m | Deep indigo dark with glowing crystal clusters in cyan, magenta and amber. Light comes from the crystals (additive glow sprites). | Shale 1×, Geode shell 2×, **Resonant crystal** 1.5×, Spire 6× | Amethyne 1×, Prismite 6× | **Resonance:** breaking a crystal cracks touching crystals of the same colour, which can chain-shatter (big, satisfying). Hazard: ceiling **shard spikes** drop when the block under them breaks and cost 2 fuel on a hit. |
+| 3 | **Cinder Veins** | 170–339 m | Black basalt with orange cracks, magma glow from below, heat-haze shader, floating embers. | Basalt 1×, Magma rock 1.5× (glows), Obsidian 6× | Ember garnet 1×, Sunstone 6× | **Lava pockets:** breaking a lava block releases lava that flows down 2–3 tiles over 1 s. Touching it burns 3 fuel per second. Vents puff every few seconds. |
+| 4 | **Rimefrost Vault** | 340–579 m | Pale blue ice with frozen ruins of an ancient machine civilisation (pillars, carved glyph panels, dead lamps). Snow dust drifts in. | Packed ice 1× (**slippery**), Permafrost 2×, Ruin brick 1.5×, Glacier plate 6× | Frostpearl 1×, Runecut sapphire 6×, **Relic cache** (gem burst of 25) | **Ice slide:** driving sideways on ice keeps sliding until hitting a block. **Frost vents** freeze the drill for 1 s (motor still burns fuel). |
+| 5 | **The Heartcore** | 580 m+ (endless) | An alien, organic world in magenta and teal. Sinew-like rock, glowing veins, and a slow heartbeat pulse that lights the whole screen. | Sinew rock 1×, **Vein** 1× (0.25× during a pulse), Chitin plate 6× | Corestone 1×, Void opal 6× | **Heartbeat:** every 8 s the core pulses. Veins go soft for 1 s (timing reward), the screen throbs and the pod is nudged up 1 tile. **Void pockets** drain 4 fuel per second while inside. Depth is endless, which feeds the leaderboard later. |
 
 **Seals** between zones: Riveted cap rock (1→2), Crystal lattice (2→3), Obsidian crust (3→4), Glacier plate (4→5). Each is 2 rows at 5× HP, and the next zone's glow shows through the cracks as you drill.
 
@@ -117,18 +117,18 @@ Upgrades appear in the shop when the player first reaches their **unlock depth**
 | 1 | **Drill Bit** | start | 12 | 1.34 | ∞ | Drill power ×1.25 (compounding). Base 4 HP/s. | 12 → 52 → 224 |
 | 2 | **Fuel Tank** | start | 15 | 1.55 | 25 | +3 fuel (22 → 97) | 15 → 134 → 1.2K |
 | 3 | **Gem Polish** | start | 25 | 1.50 | ∞ | +20% gem value; milestone bonus +50% at L10 and +100% at L20 | 25 → 190 → 1.4K |
-| 4 | **Treads** | 20 m | 40 | 1.55 | 10 | +10% move speed | 40 → 358 |
-| 5 | **Gem Magnet** | 20 m | 50 | 1.60 | 8 | Pickup radius 1 + 0.5 tiles; +5% gems per level | 50 → 524 |
+| 4 | **Treads** | 25 m | 40 | 1.55 | 10 | +10% move speed | 40 → 358 |
+| 5 | **Gem Magnet** | 25 m | 50 | 1.60 | 8 | Pickup radius 1 + 0.5 tiles; +5% gems per level | 50 → 524 |
 | 6 | **Drone Bay** | 50 m | 120 | 1.85 | 10 | +1 drone. Each drone earns 0.4% of your recent income, online and offline. Drones fly around the pod collecting stray gems. | 120 → 2.6K |
-| 7 | **Express Lift** | 60 m | 200 | 2.10 | 6 | Start at 20 / 35 / 50 / 60 / 70 / 75% of best depth | 200 → 8.2K |
+| 7 | **Express Lift** | 75 m | 200 | 2.10 | 6 | Start at 20 / 35 / 50 / 60 / 70 / 75% of best depth | 200 → 8.2K |
 | 8 | **Drone Cargo** | 100 m | 400 | 1.80 | 10 | Offline cap 2 h + 1 h (up to 12 h) | 400 → 7.6K |
 | 9 | **Lucky Strike** | 100 m | 600 | 1.65 | 10 | 3% chance a block shatters instantly with 3× gems (gold flash) | 600 → 7.3K |
 | 10 | **Hull Plating** | 100 m | 800 | 1.70 | 8 | Hazards cost 10% less fuel | 800 → 11.4K |
-| 11 | **Ore Sense** | 150 m | 1.5K | 1.70 | 10 | +6% ore chance; ore glints show through 2 tiles of rock | 1.5K → 21K |
-| 12 | **Coolant Loop** | 250 m | 4K | 1.75 | 10 | −3% fuel burn; Overdrive lasts +0.3 s | 4K → 66K |
-| 13 | **Blast Charges** | 250 m | 6K | 2.00 | 5 | +1 charge per run. Space or button clears 3×3 instantly. | 6K → 96K (L5) |
-| 14 | **Drone Overclock** | 250 m | 12K | 2.10 | 15 | +10% drone output | 12K → 490K → 20M |
-| 15 | **Reserve Canister** | 450 m | 100K | 2.20 | 5 | Once per run, auto-refill 6% of the tank when empty | 100K → 1.06M (L4) |
+| 11 | **Ore Sense** | 130 m | 1.5K | 1.70 | 10 | +6% ore chance; ore glints show through 2 tiles of rock | 1.5K → 21K |
+| 12 | **Coolant Loop** | 170 m | 4K | 1.75 | 10 | −3% fuel burn; Overdrive lasts +0.3 s | 4K → 66K |
+| 13 | **Blast Charges** | 170 m | 6K | 2.00 | 5 | +1 charge per run. Space or button clears 3×3 instantly. | 6K → 96K (L5) |
+| 14 | **Drone Overclock** | 170 m | 12K | 2.10 | 15 | +10% drone output | 12K → 490K → 20M |
+| 15 | **Reserve Canister** | 340 m | 100K | 2.20 | 5 | Once per run, auto-refill 6% of the tank when empty | 100K → 1.06M (L4) |
 
 Drill Bit and Gem Polish have no level cap: they carry the endless Heartcore tail and the deepest-depth chase. Everything else caps, so the shop "completes" bit by bit, which gives players visible milestones.
 
@@ -138,11 +138,21 @@ Drill Bit and Gem Polish have no level cap: they carry the endless Heartcore tai
 
 ## 5. Fuel, gems and pricing balance
 
-**The core (goal).** `CORE_DEPTH = 800` m, two rows of glowing core rock 100 m into The Heartcore. The sim's efficient player (cheapest upgrade first, no ads) reaches it at about **37 min, run 22** (geodes included); a typical player who shops less well lands around 45–60 min. Reaching it shows the Core screen ("You reached the core! You're in the 1%", badge, best depth, runs, time played); digging then continues for best depth. The run HUD shows a depth gauge (5 zones, best-depth tick, the core) and the next milestone; the base shows a compact strip.
+**The core (goal).** `CORE_DEPTH = 800` m, two rows of glowing core rock 220 m into The Heartcore. The sim's efficient player (cheapest upgrade first, no ads) reaches it at about **38 min, run 17** (Round-2 numbers); a typical player who shops less well lands around 45–60 min. Reaching it shows the Core screen ("You reached the core! You're in the 1%", badge, best depth, runs, time played); digging then continues for best depth. The run HUD shows a depth gauge (5 zones, best-depth tick, the core) and the next milestone; the base shows a compact strip.
 
 **Early payouts (Round-1 fix).** Every broken block now pays a little rubble (`rubbleGems` = 0.2 at 0 m, growing with depth like ore), every gem flies to the pod (nothing fades away; Gem Magnet now adds +5% gems per level and pulls them in sooner), and the first run puts ore right under the pod at 3, 6 and 12 m. A first run drilled straight down pays ~80–125 gems against a 12-gem first upgrade, and no run pays 0. Gems are whole numbers everywhere: each drop is split into whole pieces, and the results card lists ore types, rubble and drones that add up to the total.
 
-**Geodes (Round-1 fix).** A pink gem-burst block (8 ores' worth) sits in rows 16 and 19, within two columns of the start, so a first dive meets something new by 15–20 m. Deeper, about 1 block in 400 is a geode. They are picked by a hash, not the row RNG, so the rest of the layout is unchanged.
+**Geodes (Round-1 fix).** A pink gem-burst block (8 ores' worth) sits in rows 16 and 19, one or two columns beside the start (never straight down), so a first dive meets something new by 15–20 m. Deeper, about 1 block in 400 is a geode. They are picked by a hash, not the row RNG, so the rest of the layout is unchanged.
+
+**Round 2: active runs, steady income.** Testers said runs were "tap once and watch", the Crust lasted too long and payouts swung from 138 to 9 gems. Changes (all numbers in `CFG`):
+* **Zones sooner.** Prism 50 m (reached on run 2), Cinder 170, Rimefrost 340, Heartcore 580, core still 800. Sim: Prism 1:16, Cinder 4:20, Rime 10:07, Heart 19:41, core 37:35 at run 17; first run about 38 m and 255 gems.
+* **Steering pays.** Every 5 m a 2-ore pocket sits 1–2 columns off the straight-down column, every 16 m a fuel block sits 2–3 columns off it, and geodes are never straight down. After run 1, half of the ore in the start column turns to plain rock.
+* **Steering is forced.** From 46 m, every 8 m a bedrock slab 3–5 blocks wide (dark, bolted, can't be drilled or blasted) blocks part of the row. Hitting it buzzes, shows "Bedrock! Tap beside the pod to go around" and a one-time tip.
+* **Tight steering.** Tapping a column (beside or below the pod) steers the pod to that column, then auto-drill carries on, so a fuel can diagonally below is reached instead of slid past. Keys: a quick ↓ starts auto-drill, ↑ stops it, ← → move one column.
+* **A floor on income.** Each new metre dug in a run pays 0.3 ores' worth at that depth ("Depth" row on the results). Gems count the moment the block breaks, so the HUD never lags.
+* **Fuel blocks** add a fixed 3 fuel (not a share of the tank), so late runs don't stretch forever.
+* **Milestones** at 10, 25, 50, 75, 100, 130, 170, 210, 250, 300, 340, 400, 460, 520, 580, 650, 720 and 800 m. The first time past one pays 8 ores' worth, and the HUD names the reward ("50 m: Prism zone", "75 m: Express Lift", "130 m: +… gems") with a short bar from the last milestone to the next. Upgrade unlocks sit on milestones (Engine and Magnet 25, Drones 50, Lift 75, Sensor 130, Coolant/Blast/Overclock 170, Reserve 340).
+* **"Only 1%", honestly.** No player data yet, so no made-up percentile. Results and the base show "Only 1% reach the core: you're X m away" (or the core badge). `src/rank.js` `percentileFor()` is the hook for a real percentile or CrazyGames leaderboard later.
 
 **Run camera (Round-1 fix).** The run screen has two cameras: the world camera zooms, the HUD camera does not. Desktop landscape zooms tiles up to 1.4× between slimmer HUD columns; landscape screens under 640 game px tall zoom out to show about 10 rows, with the pod higher up.
 

@@ -27,6 +27,8 @@ export function viewSize({ w, h } = parentSize()) {
 
 /** Smallest touch target, in game px (46 CSS px; guidelines say at least 44). */
 export const tapSize = () => Math.ceil(46 / view.css);
+/** A touch screen (phone, tablet, touch laptop): say "Tap", hide keyboard hints. */
+export const isTouch = () => (window.matchMedia?.('(pointer: coarse)').matches ?? false) || navigator.maxTouchPoints > 0;
 /** Smallest font size, in game px (about 11 CSS px on a phone). */
 export const MIN_FONT = 17;
 

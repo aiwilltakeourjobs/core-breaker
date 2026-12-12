@@ -8,6 +8,13 @@ export const CFG = {
   minBreak: 0.07, // a block never breaks faster than this
   sideBlocks: 0.6, // (sim) extra blocks dug sideways per metre
   steer: 1.25, // (sim) effective ore-rate multiplier from steering toward ore
+  // Round 2: steady income and reasons to steer (see docs/DESIGN.md, Round-2 notes)
+  depthBonus: 0.3, // gems per new metre dug this run, x ore value at that depth: a floor, so a run never pays ~0
+  pocketEvery: 5, // every 5 m: a 2-ore pocket 1-2 columns off the straight-down path
+  fuelEvery: 16, // every 16 m: a fuel cell 2-3 columns off the path
+  bedrockFrom: 45, // from 45 m, unbreakable bedrock slabs (3-5 wide) force steering
+  bedrockEvery: 8,
+  milestoneOres: 8, // first time past a milestone: 8 ores' worth of gems
   rubbleGems: 0.2, // gems per broken block at 0 m (grows with depth like ore); no run pays 0
   hpGrowth: 1.023, // block HP multiplier per metre
   valueGrowth: 1.02, // gem value multiplier per metre
@@ -27,7 +34,7 @@ export const CFG = {
   overdriveTime: 3, // s
   overdrivePower: 1.75, // drill power multiplier during Overdrive
   overdriveGems: 1.25,
-  fuelCellShare: 0.15, // a fuel cell refills this share of the tank
+  fuelCellFuel: 3, // a fuel cell adds this much fuel (fixed, so fast late-game rows can't make runs endless)
 };
 
 export const RARE_MULT = 6;
@@ -36,7 +43,7 @@ export const RARE_MULT = 6;
 // tools/balance-sim.mjs (see docs/DESIGN.md): about 40 min for the sim's efficient
 // player, so roughly 45-60 min for a typical one. Digging continues past it (best depth).
 export const CORE_DEPTH = 800;
-export const MILESTONES = [25, 50, 100, 150, 200, 250, 300, 350, 450, 550, 600, 700, 750, 800];
+export const MILESTONES = [10, 25, 50, 75, 100, 130, 170, 210, 250, 300, 340, 400, 460, 520, 580, 650, 720, 800];
 
 // Visual keys refer to textures loaded in Preload (Kenney Voxel Pack tiles).
 // `tint` multiplies the tile colour to give each zone its own palette.
@@ -56,7 +63,7 @@ export const ZONES = [
     seal: { key: 'brick_red', tint: 0x9a6a50 },
   },
   {
-    id: 'prism', name: 'Prism Caverns', from: 100, ore: 0.2, rare: 0.03, hazard: 0.03, hazardFuel: 2,
+    id: 'prism', name: 'Prism Caverns', from: 50, ore: 0.2, rare: 0.03, hazard: 0.03, hazardFuel: 2,
     bg: [0x1c1640, 0x0a0820], glow: 0x9f7bff, light: 0xd9ccff,
     blocks: {
       soft: { key: 'greystone', hp: 1, tint: 0xb8b0e0 },
@@ -72,7 +79,7 @@ export const ZONES = [
     seal: { key: 'brick_grey', tint: 0x8a7cff },
   },
   {
-    id: 'cinder', name: 'Cinder Veins', from: 250, ore: 0.2, rare: 0.03, hazard: 0.05, hazardFuel: 3,
+    id: 'cinder', name: 'Cinder Veins', from: 170, ore: 0.2, rare: 0.03, hazard: 0.05, hazardFuel: 3,
     bg: [0x2a0d06, 0x120402], glow: 0xff5a1f, light: 0xffd2a8,
     blocks: {
       soft: { key: 'redstone', hp: 1, tint: 0x8a5a4a },
@@ -87,7 +94,7 @@ export const ZONES = [
     seal: { key: 'rock', tint: 0x241c24 },
   },
   {
-    id: 'rime', name: 'Rimefrost Vault', from: 450, ore: 0.21, rare: 0.04, hazard: 0.05, hazardFuel: 4,
+    id: 'rime', name: 'Rimefrost Vault', from: 340, ore: 0.21, rare: 0.04, hazard: 0.05, hazardFuel: 4,
     bg: [0x0e2a40, 0x061420], glow: 0x7fe0ff, light: 0xe6f8ff,
     blocks: {
       soft: { key: 'ice', hp: 1, ice: true },
@@ -102,7 +109,7 @@ export const ZONES = [
     seal: { key: 'snow', tint: 0x6aa0d0 },
   },
   {
-    id: 'heart', name: 'The Heartcore', from: 700, ore: 0.22, rare: 0.05, hazard: 0.06, hazardFuel: 5,
+    id: 'heart', name: 'The Heartcore', from: 580, ore: 0.22, rare: 0.05, hazard: 0.06, hazardFuel: 5,
     bg: [0x34082e, 0x12020f], glow: 0xff3fa8, light: 0xffc8ec,
     blocks: {
       soft: { key: 'cotton_red', hp: 1, tint: 0xa04880 },
@@ -123,18 +130,18 @@ export const UPGRADES = [
   { id: 'drill', summary: 'Faster drilling', name: 'Drill Bit', base: 12, growth: 1.34, max: 999, unlock: 0, desc: 'Drill power ×1.25' },
   { id: 'fuel', summary: 'Longer runs', name: 'Fuel Tank', base: 15, growth: 1.55, max: 25, unlock: 0, desc: '+3 fuel' },
   { id: 'polish', summary: 'More gems from ore', name: 'Gem Polish', base: 25, growth: 1.5, max: 999, unlock: 0, desc: '+20% gem value' },
-  { id: 'engine', summary: 'Move faster', name: 'Treads', base: 40, growth: 1.55, max: 10, unlock: 20, desc: '+10% move speed' },
-  { id: 'magnet', summary: 'Bonus gems, wider pull', name: 'Gem Magnet', base: 50, growth: 1.6, max: 8, unlock: 20, desc: '+5% gems, pulls gems in sooner' },
+  { id: 'engine', summary: 'Move faster', name: 'Treads', base: 40, growth: 1.55, max: 10, unlock: 25, desc: '+10% move speed' },
+  { id: 'magnet', summary: 'Bonus gems, wider pull', name: 'Gem Magnet', base: 50, growth: 1.6, max: 8, unlock: 25, desc: '+5% gems, pulls gems in sooner' },
   { id: 'drones', summary: 'Earn gems while away', name: 'Drone Bay', base: 120, growth: 1.85, max: 10, unlock: 50, desc: '+1 drone (mines offline)' },
-  { id: 'elevator', summary: 'Start each run deeper', name: 'Express Lift', base: 200, growth: 2.1, max: 6, unlock: 60, desc: 'Start deeper each run' },
+  { id: 'elevator', summary: 'Start each run deeper', name: 'Express Lift', base: 200, growth: 2.1, max: 6, unlock: 75, desc: 'Start deeper each run' },
   { id: 'storage', summary: 'Drones store more while away', name: 'Drone Cargo', base: 400, growth: 1.8, max: 10, unlock: 100, desc: '+1 h offline storage' },
   { id: 'lucky', summary: 'Chance of instant 3× breaks', name: 'Lucky Strike', base: 600, growth: 1.65, max: 10, unlock: 100, desc: '+3% instant break, 3× gems' },
   { id: 'hull', summary: 'Hazards hurt less', name: 'Hull Plating', base: 800, growth: 1.7, max: 8, unlock: 100, desc: 'Hazards cost 10% less' },
-  { id: 'sense', summary: 'More ore in the rock', name: 'Ore Sense', base: 1500, growth: 1.7, max: 10, unlock: 150, desc: '+6% ore chance' },
-  { id: 'coolant', summary: 'Less fuel burn, longer Overdrive', name: 'Coolant Loop', base: 4e3, growth: 1.75, max: 10, unlock: 250, desc: '−3% fuel burn, longer Overdrive' },
-  { id: 'blast', summary: 'Blast a 3×3 hole (Space)', name: 'Blast Charges', base: 6e3, growth: 2.0, max: 5, unlock: 250, desc: '+1 3×3 blast per run (Space)' },
-  { id: 'dspeed', summary: 'Drones earn more', name: 'Drone Overclock', base: 1.2e4, growth: 2.1, max: 15, unlock: 250, desc: '+10% drone output' },
-  { id: 'reserve', summary: 'Free refill once per run', name: 'Reserve Canister', base: 1e5, growth: 2.2, max: 5, unlock: 450, desc: 'Auto-refill 6% once per run' },
+  { id: 'sense', summary: 'More ore in the rock', name: 'Ore Sense', base: 1500, growth: 1.7, max: 10, unlock: 130, desc: '+6% ore chance' },
+  { id: 'coolant', summary: 'Less fuel burn, longer Overdrive', name: 'Coolant Loop', base: 4e3, growth: 1.75, max: 10, unlock: 170, desc: '−3% fuel burn, longer Overdrive' },
+  { id: 'blast', summary: 'Blast a 3×3 hole (Space)', name: 'Blast Charges', base: 6e3, growth: 2.0, max: 5, unlock: 170, desc: '+1 3×3 blast per run (Space)' },
+  { id: 'dspeed', summary: 'Drones earn more', name: 'Drone Overclock', base: 1.2e4, growth: 2.1, max: 15, unlock: 170, desc: '+10% drone output' },
+  { id: 'reserve', summary: 'Free refill once per run', name: 'Reserve Canister', base: 1e5, growth: 2.2, max: 5, unlock: 340, desc: 'Auto-refill 6% once per run' },
 ];
 
 export const cost = (u, lvl) => Math.round(u.base * u.growth ** lvl);
@@ -172,5 +179,8 @@ export const zoneIndex = (d) => ZONES.indexOf(zoneAt(d));
 export const isSealRow = (d) => ZONES.some((z) => z.from > 0 && d >= z.from && d < z.from + CFG.sealRows);
 export const blockHp = (d, mult = 1) => CFG.hpGrowth ** d * mult * (isSealRow(d) ? CFG.sealHpMult : 1);
 export const oreValue = (d) => CFG.oreGems * CFG.valueGrowth ** d;
+export const milestoneGems = (m) => Math.round(CFG.milestoneOres * oreValue(m));
+/** Bedrock slab in row depth d (or null): { from, len } columns. `h` = the row's hash. */
+export const bedrockAt = (d, h) => (d >= CFG.bedrockFrom && d % CFG.bedrockEvery === 6 ? { from: h % 9, len: 3 + ((h >>> 4) % 3) } : null);
 
 export const STREAK_MULT = [1, 1.5, 2, 2.5, 3, 4, 6];
