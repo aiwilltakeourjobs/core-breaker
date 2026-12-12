@@ -1,0 +1,468 @@
+import Phaser from 'phaser';
+import cg from '@cg';
+import { WIDTH, HEIGHT, C } from '../config.js';
+import { UPGRADES, cost, fx, droneShare } from '../data/balance.js';
+import { getSave, writeSave, takeOffline, dailyState, claimDaily, addGems } from '../save.js';
+import { fmt, fmtTime } from '../format.js';
+import { play } from '../sfx.js';
+import { text, panel, button, iconButton, soundToggle, toast } from '../ui.js';
+import { iconKey } from '../textures.js';
+
+const GROUND_Y = 470;
+const SHOP_X = 700;
+const SHOP_Y = 104;
+const SHOP_W = 560;
+const SHOP_H = HEIGHT - SHOP_Y - 16;
+const LIST_X = 6000; // the shop list lives off-screen, seen through its own camera
+const CARD_H = 92;
+
+let sessionStart = performance.now();
+
+// Base: the surface. Shop, daily crate, offline popup, settings, DIG.
+export class BaseScene extends Phaser.Scene {
+  constructor() {
+    super('Base');
+  }
+
+  init(data) {
+    this.fromRun = data?.fromRun || null;
+  }
+
+  create() {
+    cg.gameplayStop();
+    cg.clearContext();
+    this.S = getSave();
+    this.busy = false;
+    this.popup = null;
+    this.drawWorld();
+    this.drawHud();
+    this.buildShop();
+    this.buildDig();
+
+    // offline earnings popup on the first visit of a session
+    if (!this.fromRun) {
+      const off = takeOffline();
+      if (off.gems > 0) this.time.delayedCall(300, () => this.showOffline(off));
+    }
+    writeSave();
+    this.time.addEvent({ delay: 1000, loop: true, callback: () => this.refreshDaily() });
+    if (cg.env !== 'crazygames') window.cgDebug = { ...window.cgDebug, base: this, ageSession: (ms) => (sessionStart -= ms) };
+  }
+
+  // ------------------------------------------------------------------ scenery
+  drawWorld() {
+    const g = this.add.graphics();
+    g.fillGradientStyle(0x4fa8ff, 0x4fa8ff, 0xaee3ff, 0xaee3ff, 1).fillRect(0, 0, WIDTH, GROUND_Y);
+    this.add.image(560, 80, 'sun').setScale(0.9);
+    for (let i = 0; i < 4; i++) {
+      const cl = this.add.image(60 + i * 190, 70 + (i % 2) * 60, 'clouds').setAlpha(0.9).setScale(1.1 + (i % 3) * 0.3);
+      this.tweens.add({ targets: cl, x: cl.x + 30, duration: 5000 + i * 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    }
+    // ground strata
+    for (let x = 0; x < WIDTH; x += 64) {
+      this.add.image(x + 32, GROUND_Y + 32, 'dirt_grass').setScale(0.5);
+      for (let y = GROUND_Y + 64; y < HEIGHT + 64; y += 64) {
+        const k = y > GROUND_Y + 180 ? 'stone' : 'dirt';
+        this.add.image(x + 32, y + 32, k).setScale(0.5).setTint(0xcfc4b8);
+      }
+    }
+    this.add.rectangle(0, GROUND_Y + 64, WIDTH, HEIGHT, 0x000000, 0.25).setOrigin(0);
+    // rig over the shaft
+    const cx = 330;
+    const rig = this.add.graphics();
+    rig.fillStyle(0x3a3f4b).fillRect(cx - 60, GROUND_Y, 120, 12);
+    rig.fillStyle(0x596070).fillRect(cx - 90, GROUND_Y - 190, 14, 190).fillRect(cx + 76, GROUND_Y - 190, 14, 190);
+    rig.fillStyle(0x3a3f4b).fillRect(cx - 100, GROUND_Y - 204, 200, 18);
+    rig.fillStyle(0xffc83d);
+    for (let i = 0; i < 8; i++) rig.fillTriangle(cx - 96 + i * 25, GROUND_Y - 186, cx - 84 + i * 25, GROUND_Y - 204, cx - 76 + i * 25, GROUND_Y - 204);
+    rig.fillStyle(0x8a93a6).fillCircle(cx, GROUND_Y - 188, 18);
+    rig.fillStyle(0x3a3f4b).fillCircle(cx, GROUND_Y - 188, 7);
+    rig.lineStyle(3, 0x2b2f3a).lineBetween(cx, GROUND_Y - 188, cx, GROUND_Y - 60);
+    this.pod = this.add.container(cx, GROUND_Y - 34, [this.add.image(0, 26, 'drill0'), this.add.image(0, -4, 'pod').setScale(0.92)]);
+    this.tweens.add({ targets: this.pod, y: this.pod.y - 6, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    // drones hovering by the rig
+    const n = Math.min(this.S.upgrades.drones, 6);
+    for (let i = 0; i < n; i++) {
+      const d = this.add.image(cx + 130 + (i % 3) * 46, GROUND_Y - 150 + Math.floor(i / 3) * 44, 'ufo').setScale(0.4);
+      this.tweens.add({ targets: d, y: d.y - 10, duration: 700 + i * 90, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    }
+  }
+
+  drawHud() {
+    const S = this.S;
+    // gems
+    this.add.graphics().fillStyle(0x0a0f1c, 0.8).fillRoundedRect(16, 16, 300, 70, 14);
+    this.gemIcon = this.add.image(50, 51, 'gem-ui');
+    this.gemText = text(this, 180, 51, fmt(S.gems), 40, C.cyan);
+    // best depth
+    this.add.graphics().fillStyle(0x0a0f1c, 0.8).fillRoundedRect(16, 94, 300, 44, 12);
+    text(this, 166, 116, `Best depth  ${S.bestDepth} m`, 22, C.gold);
+    // title (working title) on the first visits
+    if (S.stats.runs < 3) {
+      const t = text(this, 330, 190, 'CORE BREAKER', 64, '#ffc83d', { stroke: '#3a1d00', strokeThickness: 10 });
+      this.tweens.add({ targets: t, scale: 1.04, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+    }
+    // daily crate + drones
+    this.dailyBtn = button(this, 110, 186, 'Daily', () => this.openDaily(), { width: 180, height: 58, size: 24, color: 0x2fd07a, textColor: '#06210f' });
+    this.refreshDaily();
+    if (S.upgrades.drones > 0) {
+      const perH = S.incomeRate * droneShare(S.upgrades) * 3600;
+      text(this, 166, 240, `Drones: ${fmt(perH)} gems/h offline`, 18, C.text).setOrigin(0.5);
+    }
+    soundToggle(this, 600, 44);
+    iconButton(this, 600, 108, 'ui-gear', () => this.openSettings());
+  }
+
+  refreshDaily() {
+    if (!this.dailyBtn) return;
+    const d = dailyState();
+    this.dailyBtn.setVisible(d.unlocked);
+    if (!d.unlocked) return;
+    if (d.available) {
+      this.dailyBtn.setLabel(`Daily ×${d.mult}`).setEnabled(true).pulse(true);
+    } else {
+      const now = new Date();
+      const tomorrow = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      this.dailyBtn.setLabel(fmtTime((tomorrow - now) / 1000)).setEnabled(true).pulse(false);
+      this.dailyBtn.setAlpha(0.6);
+    }
+  }
+
+  // ------------------------------------------------------------------ shop
+  buildShop() {
+    panel(this, SHOP_X + SHOP_W / 2, HEIGHT / 2, SHOP_W + 24, HEIGHT - 16);
+    text(this, SHOP_X + SHOP_W / 2, 52, 'UPGRADES', 34, C.text);
+    text(this, SHOP_X + SHOP_W / 2, 84, 'Permanent. Buy, then dig deeper.', 17, C.dim);
+    this.shopCam = this.cameras.add(SHOP_X, SHOP_Y, SHOP_W, SHOP_H).setScroll(LIST_X, 0);
+    this.shopCam.transparent = true;
+    this.cards = [];
+    this.renderCards();
+    // scrolling: wheel and drag inside the list
+    this.scrollY = 0;
+    this.input.on('wheel', (p, _o, _dx, dy) => {
+      if (this.inShop(p)) this.scrollTo(this.scrollY + dy * 0.6);
+    });
+    this.input.on('pointerdown', (p) => {
+      if (this.inShop(p)) this.drag = { y: p.y, start: this.scrollY, moved: false };
+    });
+    this.input.on('pointermove', (p) => {
+      if (this.drag && p.isDown) {
+        const dy = p.y - this.drag.y;
+        if (Math.abs(dy) > 8) this.drag.moved = true;
+        if (this.drag.moved) this.scrollTo(this.drag.start - dy);
+      }
+    });
+    this.input.on('pointerup', () => this.time.delayedCall(0, () => (this.drag = null)));
+  }
+
+  inShop(p) {
+    return p.x >= SHOP_X && p.x <= SHOP_X + SHOP_W && p.y >= SHOP_Y && p.y <= SHOP_Y + SHOP_H;
+  }
+
+  scrollTo(y) {
+    const max = Math.max(0, this.listH - SHOP_H + 10);
+    this.scrollY = Phaser.Math.Clamp(y, 0, max);
+    this.shopCam.setScroll(LIST_X, this.scrollY);
+  }
+
+  visibleUpgrades() {
+    const S = this.S;
+    const shown = UPGRADES.filter((u) => S.bestDepth >= u.unlock);
+    const nextLocked = UPGRADES.find((u) => S.bestDepth < u.unlock);
+    return { shown, nextLocked };
+  }
+
+  renderCards() {
+    for (const c of this.cards) c.destroy();
+    this.cards = [];
+    const S = this.S;
+    const { shown, nextLocked } = this.visibleUpgrades();
+    const seen = new Set(S.seenUpgrades || []);
+    // leave room above the first card for the first-purchase hint
+    const tutorial = S.upgrades.drill === 0 && S.stats.runs >= 1;
+    let y = tutorial ? 40 : 8;
+    for (const u of shown) {
+      const card = this.makeCard(u, y, !seen.has(u.id) && S.stats.runs > 0 && u.unlock > 0);
+      this.cards.push(card);
+      y += CARD_H + 8;
+    }
+    if (nextLocked) {
+      const c = this.add.container(LIST_X + SHOP_W / 2, y + CARD_H / 2);
+      const g = this.add.graphics();
+      g.fillStyle(0x0a0f1c, 0.6).fillRoundedRect(-SHOP_W / 2 + 10, -CARD_H / 2, SHOP_W - 20, CARD_H, 12);
+      c.add([g, text(this, 0, 0, `🔒  New upgrade at ${nextLocked.unlock} m`, 22, C.dim)]);
+      this.cards.push(c);
+      y += CARD_H + 8;
+    }
+    this.listH = y;
+    S.seenUpgrades = shown.map((u) => u.id);
+  }
+
+  effectText(u) {
+    const L = this.S.upgrades;
+    const n = { ...L, [u.id]: L[u.id] + 1 };
+    const pct = (v) => `${Math.round(v * 100)}%`;
+    switch (u.id) {
+      case 'drill': return `Power ${fmt(fx.power(L))} → ${fmt(fx.power(n))}`;
+      case 'fuel': return `Tank ${fx.fuel(L)} → ${fx.fuel(n)}`;
+      case 'polish': return `Gems ×${fx.gemMult(L).toFixed(1)} → ×${fx.gemMult(n).toFixed(1)}`;
+      case 'engine': return `Speed +${L.engine * 10}% → +${n.engine * 10}%`;
+      case 'magnet': return `Radius ${fx.magnetRadius(L)} → ${fx.magnetRadius(n)} tiles`;
+      case 'drones': return `Drones ${L.drones} → ${n.drones}`;
+      case 'elevator': return `Start at ${pct(fx.liftPct(L))} → ${pct(fx.liftPct(n))} of best`;
+      case 'storage': return `Offline cap ${fx.capH(L)} h → ${fx.capH(n)} h`;
+      case 'lucky': return `Chance ${pct(fx.crit(L))} → ${pct(fx.crit(n))}`;
+      case 'hull': return `Hazard cost −${pct(fx.hull(L))} → −${pct(fx.hull(n))}`;
+      case 'sense': return `Ore +${pct(fx.oreMult(L) - 1)} → +${pct(fx.oreMult(n) - 1)}`;
+      case 'coolant': return `Burn −${pct(1 - fx.burn(L))} → −${pct(1 - fx.burn(n))}`;
+      case 'blast': return `Charges ${L.blast} → ${n.blast} per run`;
+      case 'dspeed': return `Drone output ×${fx.droneMul(L).toFixed(1)} → ×${fx.droneMul(n).toFixed(1)}`;
+      case 'reserve': return `Refill ${pct(fx.reserve(L))} → ${pct(fx.reserve(n))}`;
+      default: return u.desc;
+    }
+  }
+
+  makeCard(u, y, isNew) {
+    const S = this.S;
+    const lvl = S.upgrades[u.id];
+    const maxed = lvl >= u.max;
+    const price = cost(u, lvl);
+    const can = !maxed && S.gems >= price;
+    const c = this.add.container(LIST_X + SHOP_W / 2, y + CARD_H / 2);
+    const g = this.add.graphics();
+    g.fillStyle(can ? 0x1f3354 : 0x16223a).fillRoundedRect(-SHOP_W / 2 + 10, -CARD_H / 2, SHOP_W - 20, CARD_H, 12);
+    if (can) g.lineStyle(2, 0xffc83d, 0.7).strokeRoundedRect(-SHOP_W / 2 + 10, -CARD_H / 2, SHOP_W - 20, CARD_H, 12);
+    c.add(g);
+    const ix = -SHOP_W / 2 + 54;
+    c.add(this.add.graphics().fillStyle(0x0a0f1c, 0.6).fillRoundedRect(ix - 32, -32, 64, 64, 10));
+    let key = iconKey(u.id);
+    if (u.id === 'drill') key = ['pick_bronze', 'pick_iron', 'pick_silver', 'pick_gold', 'pick_diamond'][Math.min(4, Math.floor(lvl / 10))];
+    c.add(this.add.image(ix, 0, key).setDisplaySize(52, 52));
+    const tx = -SHOP_W / 2 + 100;
+    const nameT = text(this, tx, -22, u.name, 24, C.text).setOrigin(0, 0.5);
+    c.add(nameT);
+    c.add(text(this, tx + nameT.width + 10, -21, maxed ? 'MAX' : `Lv ${lvl}`, 17, maxed ? C.gold : C.dim).setOrigin(0, 0.5));
+    c.add(text(this, tx, 12, this.effectText(u), 17, '#b9c8e8', { strokeThickness: 0 }).setOrigin(0, 0.5));
+    c.add(text(this, tx, 34, u.desc, 14, C.dim, { strokeThickness: 0 }).setOrigin(0, 0.5));
+    if (isNew) {
+      const tag = text(this, ix + 24, -34, 'NEW', 15, '#ffffff', { backgroundColor: '#e8453c', padding: { x: 5, y: 1 }, strokeThickness: 0 });
+      c.add(tag);
+      this.tweens.add({ targets: tag, scale: 1.15, duration: 400, yoyo: true, repeat: 5 });
+    }
+    if (!maxed) {
+      const b = button(this, SHOP_W / 2 - 92, 0, fmt(price), () => this.buy(u, c), { width: 150, height: 58, size: 26, icon: 'gem-ui', color: can ? C.accent : 0x3a4a66, textColor: can ? '#1a1206' : '#93a4c3' });
+      b.setEnabled(can);
+      c.add(b);
+      c.buyBtn = b;
+      // first purchase tutorial
+      if (u.id === 'drill' && lvl === 0 && can && S.stats.runs >= 1) {
+        b.pulse(true);
+        const arrow = text(this, SHOP_W / 2 - 92, -60, 'Buy! ▼', 22, C.gold);
+        c.add(arrow);
+        this.tweens.add({ targets: arrow, y: -54, duration: 400, yoyo: true, repeat: -1 });
+      }
+    }
+    c.upgrade = u;
+    return c;
+  }
+
+  buy(u, card) {
+    if (this.drag?.moved || this.popup || this.busy) return;
+    const S = this.S;
+    const lvl = S.upgrades[u.id];
+    const price = cost(u, lvl);
+    if (lvl >= u.max || S.gems < price) {
+      play('deny');
+      return;
+    }
+    S.gems -= price;
+    S.upgrades[u.id] = lvl + 1;
+    writeSave();
+    play('buy');
+    this.cameras.main.shake(80, 2 / WIDTH);
+    // sparkle at the card (in the shop camera's space) and refresh
+    const sx = card.x + SHOP_W / 2 - 92;
+    const sy = card.y;
+    const p = this.add.particles(0, 0, 'spark', { emitting: false, speed: { min: 120, max: 320 }, lifespan: 420, scale: { start: 0.8, end: 0 }, blendMode: 'ADD', tint: [0xffe066, 0xffffff, 0x6ff2ff], rotate: { min: 0, max: 360 } });
+    p.explode(18, sx, sy);
+    this.time.delayedCall(600, () => p.destroy());
+    this.gemText.setText(fmt(S.gems));
+    this.tweens.add({ targets: this.gemIcon, scale: 1.2, duration: 80, yoyo: true });
+    this.renderCards();
+    this.cards.find((c) => c.upgrade === u)?.setScale(1.04);
+    this.tweens.add({ targets: this.cards.find((c) => c.upgrade === u), scale: 1, duration: 200, ease: 'Back.out' });
+    this.scrollTo(this.scrollY);
+    if (u.id === 'drill' && S.tutorial.step < 20) {
+      S.tutorial.step = 20;
+      this.digBtn.pulse(true);
+    }
+    if (u.id === 'drones' && lvl === 0) toast(this, 'Drones mine for you while you are away!', { y: 300, color: C.cyan });
+  }
+
+  // ------------------------------------------------------------------ dig / ads
+  buildDig() {
+    this.digBtn = button(this, 330, 620, 'DIG ▼', () => this.dig(), { width: 320, height: 96, size: 48 });
+    if (this.S.stats.runs === 0 || this.S.tutorial.step >= 20) this.digBtn.pulse(true);
+    if (this.S.stats.runs === 0) {
+      text(this, 330, 690, cg.isMobile ? 'Tap DIG to start' : 'Click DIG or press any key', 18, C.text);
+      this.input.keyboard.once('keydown', () => this.dig());
+    } else {
+      this.input.keyboard.once('keydown-ENTER', () => this.dig());
+      this.input.keyboard.once('keydown-SPACE', () => this.dig());
+    }
+  }
+
+  midgameAllowed() {
+    const S = this.S;
+    if (S.stats.runs < 3) return false;
+    if (performance.now() - sessionStart < 180000) return false;
+    if (Date.now() - (S.ads.lastAdAt || 0) < 180000) return false;
+    if (S.ads.rewardedThisBreak) return false;
+    return true;
+  }
+
+  async dig() {
+    if (this.busy || this.popup) return;
+    this.busy = true;
+    const S = this.S;
+    if (this.midgameAllowed()) {
+      this.digBtn.setEnabled(false);
+      const status = await cg.midgameAd({ onPause: () => this.game.pause(), onResume: () => this.game.resume() });
+      if (status === 'finished') S.ads.lastAdAt = Date.now();
+    }
+    S.ads.rewardedThisBreak = false;
+    writeSave();
+    play('whoosh', { dur: 0.4 });
+    this.tweens.add({ targets: this.pod, y: this.pod.y + 140, duration: 260, ease: 'Cubic.in', onComplete: () => this.scene.start('Mine') });
+  }
+
+  // ------------------------------------------------------------------ popups
+  modal(w, h, build) {
+    if (this.popup) return null;
+    const layer = this.add.container(0, 0).setDepth(500);
+    const shade = this.add.rectangle(0, 0, WIDTH, HEIGHT, 0x05070f, 0.65).setOrigin(0).setInteractive();
+    layer.add(shade);
+    const box = this.add.container(WIDTH / 2, HEIGHT / 2);
+    box.add(panel(this, 0, 0, w, h));
+    layer.add(box);
+    this.shopCam.ignore(layer);
+    // the shop list has its own camera, drawn after the main one: hide it under popups
+    this.shopCam.setVisible(false);
+    this.shopCam.inputEnabled = false;
+    this.popup = layer;
+    const close = () => {
+      this.tweens.add({ targets: box, scale: 0.85, alpha: 0, duration: 140, onComplete: () => layer.destroy() });
+      this.time.delayedCall(150, () => {
+        this.popup = null;
+        this.shopCam.setVisible(true);
+        this.shopCam.inputEnabled = true;
+      });
+    };
+    build(box, close);
+    box.setScale(0.8);
+    this.tweens.add({ targets: box, scale: 1, duration: 220, ease: 'Back.out' });
+    return layer;
+  }
+
+  showOffline(off) {
+    play('chest');
+    this.modal(560, 340, (box, close) => {
+      box.add(text(this, 0, -120, 'Welcome back!', 40, C.text));
+      box.add(text(this, 0, -70, `Your drones mined for ${fmtTime(off.seconds)}`, 22, C.dim));
+      box.add(this.add.image(-90, 0, 'gem-ui').setScale(1.3));
+      box.add(text(this, 30, 0, fmt(off.gems), 54, C.cyan));
+      if (off.capped) box.add(text(this, 0, 52, 'Cargo full! Upgrade Drone Cargo to store more.', 18, C.gold));
+      box.add(button(this, 0, 115, 'Collect', () => {
+        addGems(off.gems);
+        writeSave();
+        this.gemFountain();
+        this.gemText.setText(fmt(this.S.gems));
+        this.renderCards();
+        close();
+      }, { width: 260 }));
+    });
+  }
+
+  openDaily() {
+    const d = dailyState();
+    if (!d.unlocked) return;
+    this.modal(560, 380, (box, close) => {
+      box.add(text(this, 0, -145, 'Daily Supply Crate', 36, C.text));
+      for (let i = 0; i < 7; i++) {
+        const on = i < d.streak;
+        box.add(this.add.rectangle(-150 + i * 50, -95, 40, 14, on ? 0x2fd07a : 0x2a3b5c));
+      }
+      box.add(text(this, 0, -66, `Streak day ${d.streak}  ·  ×${d.mult}`, 20, C.dim));
+      box.add(this.add.image(-90, 0, 'gem-ui').setScale(1.3));
+      box.add(text(this, 30, 0, fmt(d.gems), 54, C.cyan));
+      if (d.available) {
+        box.add(button(this, 0, 120, 'Open', () => {
+          const got = claimDaily();
+          play('chest');
+          this.gemFountain();
+          this.gemText.setText(fmt(this.S.gems));
+          toast(this, `+${fmt(got)} gems`, { y: 300, color: C.cyan });
+          this.renderCards();
+          this.refreshDaily();
+          close();
+        }, { width: 260, color: 0x2fd07a, textColor: '#06210f' }));
+        box.add(text(this, 0, 168, 'Come back tomorrow to grow the streak!', 16, C.dim));
+      } else {
+        box.add(text(this, 0, 80, 'Already opened today. Come back tomorrow!', 20, C.gold));
+        box.add(button(this, 0, 140, 'OK', close, { width: 200, height: 60 }));
+      }
+    });
+  }
+
+  openSettings() {
+    const S = this.S;
+    this.modal(520, 440, (box, close) => {
+      box.add(text(this, 0, -175, 'Settings', 36, C.text));
+      const shakeLabel = () => `Screen shake: ${['Off', '50%', '100%'][Math.round((S.settings.shake ?? 1) * 2)]}`;
+      const shakeBtn = button(this, 0, -95, shakeLabel(), () => {
+        const v = Math.round((S.settings.shake ?? 1) * 2);
+        S.settings.shake = ((v + 1) % 3) / 2;
+        shakeBtn.setLabel(shakeLabel());
+        writeSave();
+      }, { width: 380, height: 60, size: 24, color: 0x2a3b5c, textColor: '#e8f0ff' });
+      const flashLabel = () => `Flashes: ${S.settings.flashes !== false ? 'On' : 'Off'}`;
+      const flashBtn = button(this, 0, -20, flashLabel(), () => {
+        S.settings.flashes = S.settings.flashes === false;
+        flashBtn.setLabel(flashLabel());
+        writeSave();
+      }, { width: 380, height: 60, size: 24, color: 0x2a3b5c, textColor: '#e8f0ff' });
+      box.add([shakeBtn, flashBtn]);
+      box.add(button(this, 0, 55, 'Credits', () => {
+        close();
+        this.time.delayedCall(200, () => this.openCredits());
+      }, { width: 380, height: 60, size: 24, color: 0x2a3b5c, textColor: '#e8f0ff' }));
+      box.add(text(this, 0, 115, `Runs ${S.stats.runs} · Blocks ${fmt(S.stats.blocks)} · Lifetime ${fmt(S.lifetimeGems)} gems`, 16, C.dim));
+      box.add(button(this, 0, 170, 'Close', close, { width: 220, height: 60 }));
+    });
+  }
+
+  openCredits() {
+    this.modal(760, 520, (box, close) => {
+      box.add(text(this, 0, -215, 'Credits', 36, C.text));
+      const lines = [
+        'Game design & code: aiwilltakeourjobs',
+        '',
+        'Art and sound by Kenney (kenney.nl), CC0:',
+        'Voxel Pack, Particle Pack, Smoke Particles, Space Shooter Remastered,',
+        'Game Icons, Impact Sounds, Interface Sounds, Digital Audio, Sci-fi Sounds',
+        'Drill pod, upgrade icons, drill hum and extra effects: made in code',
+        '',
+        'Thanks for playing!',
+      ];
+      box.add(text(this, 0, -10, lines.join('\n'), 20, C.text, { lineSpacing: 10, strokeThickness: 0 }));
+      box.add(button(this, 0, 200, 'Close', close, { width: 220, height: 60 }));
+    });
+  }
+
+  gemFountain() {
+    const p = this.add.particles(0, 0, 'gem-ui', { emitting: false, speed: { min: 200, max: 480 }, angle: { min: 230, max: 310 }, gravityY: 900, lifespan: 900, scale: { start: 0.7, end: 0.3 }, rotate: { min: 0, max: 360 } }).setDepth(600);
+    p.explode(24, WIDTH / 2, HEIGHT / 2);
+    this.shopCam.ignore(p);
+    this.time.delayedCall(1000, () => p.destroy());
+  }
+}

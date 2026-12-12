@@ -18,57 +18,9 @@ const SHOW_RUNS = args.includes('--runs');
 const MINUTES = Number(args[args.indexOf('--minutes') + 1]) || 75;
 
 // ---------------------------------------------------------------- tunables
-export const CFG = {
-  baseFuel: 22,          // fuel units; 1 unit burns per second of active drilling/moving
-  basePower: 4,          // drill damage per second (HP/s)
-  moveTime: 0.13,        // seconds to travel one tile
-  minBreak: 0.07,        // a block never breaks faster than this (keeps the juice readable)
-  sideBlocks: 0.6,       // extra blocks a player digs sideways per metre, chasing ore
-  steer: 1.25,           // players steer toward visible ore: effective ore chance multiplier
-  baseCollect: 0.8,      // share of dropped gems collected without magnet
-  hpGrowth: 1.022,      // block HP multiplier per metre
-  valueGrowth: 1.0195,   // gem value multiplier per metre
-  oreGems: 2.5,            // gems from one common ore at 0 m
-  sealRows: 2,           // rows of hard "seal" rock at each zone border
-  sealHpMult: 5,
-  overdriveAvg: 1.12,    // average speed bonus from the Momentum/Overdrive combo
-  recallTime: 2.0,       // winch ride back to the surface (s)
-  shopTime: 9,           // average seconds spent in the shop between runs
-  // Drones are tied to the player's recent income rate (gems per minute of play,
-  // averaged over the last 5 runs) so they stay relevant at every stage.
-  droneShare: 0.004,     // each drone earns 0.4% of the recent income rate, online and offline
-  dspeedStep: 0.10,      // Drone Overclock: +10% drone output per level (additive)
-  offlineCapH: 2,        // base offline cap (hours); Drone Cargo adds 1 h per level
-  dailyMinutes: 5,       // daily crate = N minutes of recent income x streak multiplier
-};
-
-export const ZONES = [
-  { id: 'crust',   name: 'Rustroot Crust',  from: 0,   ore: 0.17, rare: 0.02, hazard: 0.00, hazardFuel: 0 },
-  { id: 'prism',   name: 'Prism Caverns',   from: 100, ore: 0.20, rare: 0.03, hazard: 0.03, hazardFuel: 2 },
-  { id: 'cinder',  name: 'Cinder Veins',    from: 250, ore: 0.20, rare: 0.03, hazard: 0.05, hazardFuel: 3 },
-  { id: 'rime',    name: 'Rimefrost Vault', from: 450, ore: 0.21, rare: 0.04, hazard: 0.05, hazardFuel: 4 },
-  { id: 'heart',   name: 'The Heartcore',   from: 700, ore: 0.22, rare: 0.05, hazard: 0.06, hazardFuel: 5 },
-];
-const RARE_MULT = 6; // a rare ore is worth 6 commons
-
-// cost(level) = round(base * growth^level); `unlock` = deepest depth (m) needed to see it in the shop
-export const UPGRADES = [
-  { id: 'drill',    name: 'Drill Bit',        base: 12,   growth: 1.34, max: 999, unlock: 0   },
-  { id: 'fuel',     name: 'Fuel Tank',        base: 15,   growth: 1.55, max: 25, unlock: 0   },
-  { id: 'polish',   name: 'Gem Polish',       base: 25,   growth: 1.50, max: 999, unlock: 0   },
-  { id: 'engine',   name: 'Treads',           base: 40,   growth: 1.55, max: 10, unlock: 20  },
-  { id: 'magnet',   name: 'Gem Magnet',       base: 50,   growth: 1.60, max: 8,  unlock: 20  },
-  { id: 'drones',   name: 'Drone Bay',        base: 120,  growth: 1.85, max: 10, unlock: 50  },
-  { id: 'elevator', name: 'Express Lift',     base: 200,  growth: 2.10, max: 6,  unlock: 60  },
-  { id: 'storage',  name: 'Drone Cargo',      base: 400,  growth: 1.80, max: 10, unlock: 100 },
-  { id: 'lucky',    name: 'Lucky Strike',     base: 600,  growth: 1.65, max: 10, unlock: 100 },
-  { id: 'hull',     name: 'Hull Plating',     base: 800,  growth: 1.70, max: 8,  unlock: 100 },
-  { id: 'sense',    name: 'Ore Sense',        base: 1500, growth: 1.70, max: 10, unlock: 150 },
-  { id: 'coolant',  name: 'Coolant Loop',     base: 4e3,  growth: 1.75, max: 10, unlock: 250 },
-  { id: 'blast',    name: 'Blast Charges',    base: 6e3,  growth: 2.00, max: 5,  unlock: 250 },
-  { id: 'dspeed',   name: 'Drone Overclock',  base: 1.2e4, growth: 2.10, max: 15, unlock: 250 },
-  { id: 'reserve',  name: 'Reserve Canister', base: 1e5,  growth: 2.20, max: 5,  unlock: 450 },
-];
+// The numbers live in src/data/balance.js (shared with the game).
+import { CFG, ZONES, UPGRADES, RARE_MULT, cost, fx } from '../src/data/balance.js';
+export { CFG, ZONES, UPGRADES };
 
 // Overrides for quick tuning:  --set hpGrowth=1.02 --set drill.growth=1.4
 for (let i = 0; i < args.length; i++) if (args[i] === '--set') {
@@ -76,27 +28,6 @@ for (let i = 0; i < args.length; i++) if (args[i] === '--set') {
   const [a, b] = k.split('.');
   if (b) UPGRADES.find(u => u.id === a)[b] = Number(v); else CFG[a] = Number(v);
 }
-
-export const cost = (u, lvl) => Math.round(u.base * u.growth ** lvl);
-
-// Effects – the numbers the shop shows. L = level of that upgrade.
-export const fx = {
-  power:    L => CFG.basePower * 1.25 ** L.drill,
-  fuel:     L => CFG.baseFuel + 3 * L.fuel,
-  gemMult:  L => 1 + 0.2 * L.polish + (L.polish >= 10 ? 0.5 : 0) + (L.polish >= 20 ? 1 : 0),
-  moveTime: L => CFG.moveTime / (1 + 0.1 * L.engine),
-  collect:  L => Math.min(1, CFG.baseCollect + 0.025 * L.magnet), // magnet also pulls loose gems from 1 + 0.5*L tiles
-  drones:   L => L.drones,
-  liftPct:  L => [0, 0.2, 0.35, 0.5, 0.6, 0.7, 0.75][L.elevator],
-  capH:     L => CFG.offlineCapH + L.storage,          // 2 h -> 12 h
-  crit:     L => 0.03 * L.lucky,                        // instant break + 3x gems
-  hull:     L => 0.1 * L.hull,                          // hazard fuel loss reduction
-  oreMult:  L => 1 + 0.06 * L.sense,
-  burn:     L => 1 - 0.03 * L.coolant,                  // fuel burn multiplier
-  blasts:   L => L.blast,                               // 3x3 charges per run
-  droneMul: L => 1 + CFG.dspeedStep * L.dspeed,
-  reserve:  L => 0.06 * L.reserve,                      // auto-refill share of tank, once per run
-};
 
 const zoneAt = d => { let z = ZONES[0]; for (const zz of ZONES) if (d >= zz.from) z = zz; return z; };
 const hp = d => CFG.hpGrowth ** d * (ZONES.some(z => z.from > 0 && d >= z.from && d < z.from + CFG.sealRows) ? CFG.sealHpMult : 1);

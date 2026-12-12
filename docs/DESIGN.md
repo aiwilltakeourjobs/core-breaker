@@ -25,7 +25,7 @@ hold direction ──► drill spins up (0.1 s) ──► block cracks (3 stages
       │                                    ore? gems burst out, arc, magnet ◄─┘
       │                                    in, counter ticks with a pop
       └──── steer toward the next glint ◄── Momentum pip fills (break within 0.6 s)
-                                            10 pips = OVERDRIVE (4 s, 2× drill speed)
+                                            12 pips = OVERDRIVE (3 s, 1.75× drill speed)
 ```
 
 * **The pod** sits on a 13-column shaft of 64 px blocks (832 px wide, centred). The side walls are unbreakable bedrock, decorated per zone. The camera keeps the pod about 35% from the top of the screen so the player sees ~7 rows ahead.
@@ -33,7 +33,7 @@ hold direction ──► drill spins up (0.1 s) ──► block cracks (3 stages
 * **Movement.** Moving into an empty tile takes 0.13 s (Treads upgrade makes it faster). With empty space below, the pod falls, with a little squash on landing.
 * **Fuel** burns 1 unit per second only while the motor runs (drilling, driving or hopping). Standing still and falling are free, so players can stop and plan. Hazards take fuel in chunks.
 * **Ore and gems.** Ore blocks burst into 3–6 gem sprites that arc out and then home in on the pod (Gem Magnet widens the pickup radius). Gems that land out of reach fade after 4 s.
-* **Momentum / OVERDRIVE** (the skill layer). Each block broken within 0.6 s of the previous one fills a pip. At 10 pips you get OVERDRIVE for 4 s: 2× drill speed, +25% gem value, a glowing drill, speed lines, and the music gets brighter. A gap longer than 0.6 s drains one pip every 0.3 s. Good players keep chaining by picking soft blocks.
+* **Momentum / OVERDRIVE** (the skill layer). Every block broken fills a pip, as long as the player hasn't stopped drilling for more than 0.6 s (time spent drilling or falling doesn't count). At 12 pips you get OVERDRIVE for 3 s: 1.75× drill speed, +25% gem value, a glowing drill, sparks and a camera kick. Stopping or wandering for more than 0.6 s drains one pip every 0.3 s. Good players keep chaining by picking soft blocks and never letting go. *(Tuned in the build: the first version used "0.6 s between breaks", which hard blocks made almost impossible to chain.)*
 * **Special blocks** appear in every zone:
   * **Fuel Cell** (about 1 in 120 blocks): +15% of the tank. It makes runs exciting and rewards side digging.
   * **Geode**: 3× HP, bursts into 10–15 gems.
@@ -71,18 +71,18 @@ The mine is **procedurally generated each run** from a seeded RNG (seed = run nu
 
 | Play time | Run # | Active run length | Depth (start → end) | Notes |
 |---|---|---|---|---|
-| 0:32 | 1 | 21 s | 0 → 30 m | 47 gems, first upgrade bought (Drill Bit, 12) |
+| 0:33 | 1 | 22 s | 0 → 32 m | 51 gems, first upgrade bought (Drill Bit, 12) |
 | ~1 min | 2 | 24 s | 0 → 42 m | |
-| ~5 min | 8 | 40 s | 0 → 103 m | **Prism Caverns at 5:21** |
+| ~5 min | 8 | 39 s | 0 → 105 m | **Prism Caverns at 5:25** |
 | ~10 min | 14 | 45 s | 88 → 198 m | Express Lift is doing its job |
-| ~14 min | 16 | 57 s | → 255 m | **Cinder Veins at 13:49** |
+| ~13 min | 16 | ~55 s | → 250 m | **Cinder Veins at 13:07** |
 | ~20 min | 21 | 107 s | 289 → 435 m | |
-| ~23 min | 22 | 160 s | → 526 m | **Rimefrost Vault at 22:36** |
-| ~35 min | 26 | 168 s | → 726 m | **The Heartcore at 34:41**, endless from here |
+| ~22 min | 22 | ~150 s | → 480 m | **Rimefrost Vault at 21:48** |
+| ~37 min | 26 | 168 s | → 720 m | **The Heartcore at 36:46**, endless from here |
 | 60 min | 35 | 162 s | 666 → 900 m | |
 | 75 min | 40 | 159 s | 704 → 949 m | still 1–5 purchases per 5 min |
 
-Zone gaps are 5.3, 8.5, 8.8 and 12.1 minutes. Purchases per 5-minute window: 27, 36, 49, 53, 35, 22, 14, then 2–8. The longest wait between purchases in 75 minutes is 3:02. Runs grow from about 20 s to about 2.7 min, which also suits the 3-minute ad interval.
+Zone gaps are 5.4, 7.7, 8.7 and 15.0 minutes. Purchases per 5-minute window: 28, 33, 63, 57, 17, 22, 14, then 2–9. The longest wait between purchases in 75 minutes is 3:02. Runs grow from about 20 s to about 2.7 min, which also suits the 3-minute ad interval.
 
 ---
 
@@ -130,7 +130,7 @@ Upgrades appear in the shop when the player first reaches their **unlock depth**
 
 Drill Bit and Gem Polish have no level cap: they carry the endless Heartcore tail and the deepest-depth chase. Everything else caps, so the shop "completes" bit by bit, which gives players visible milestones.
 
-**Why it works:** block HP grows ×1.022 per metre and gem value grows ×1.0195 per metre. Each Drill Bit level (×1.25 power) buys about +10 m of depth, which is worth about ×1.21 gems, while its cost grows ×1.34. So income never runs away from costs, and the side upgrades (fuel, polish, lift, crit) fill the gap. Without that balance, the first tuning pass ran away to 1,000 m in 10 minutes.
+**Why it works:** block HP grows ×1.023 per metre and gem value grows ×1.02 per metre. Each Drill Bit level (×1.25 power) buys about +10 m of depth, which is worth about ×1.22 gems, while its cost grows ×1.34. So income never runs away from costs, and the side upgrades (fuel, polish, lift, crit) fill the gap. Without that balance, the first tuning pass ran away to 1,000 m in 10 minutes.
 
 ---
 
@@ -142,23 +142,23 @@ Drill Bit and Gem Polish have no level cap: they carry the endless Heartcore tai
 | `basePower` | 4 HP/s | Starting drill power (Soil at 0 m breaks in 0.25 s) |
 | `moveTime` | 0.13 s | Time per tile moved |
 | `minBreak` | 0.07 s | Fastest possible break |
-| `hpGrowth` | 1.022 / m | Block HP growth with depth |
-| `valueGrowth` | 1.0195 / m | Gem value growth with depth |
+| `hpGrowth` | 1.023 / m | Block HP growth with depth |
+| `valueGrowth` | 1.02 / m | Gem value growth with depth |
 | `oreGems` | 2.5 | Gems from one common ore at 0 m (shown as 2–3 gem sprites) |
 | `sealRows` / `sealHpMult` | 2 / 5× | Zone border bands |
 | `RARE_MULT` | 6 | A rare ore is worth 6 commons |
 | `droneShare` | 0.4% per drone | Share of the recent income rate |
 | `dailyMinutes` | 5 | Daily crate = 5 min of recent income × streak |
 
-The sim's player model: digs 1.6 blocks per metre (chasing ore sideways), steers toward visible ore (×1.25 effective ore rate), collects 80% of gems without the magnet, uses Overdrive about 12% of the time, spends about 9 s in the shop, and buys the cheapest upgrade first. Skilled players will be faster, which is fine, because the targets are set for the casual player.
+The sim's player model: digs 1.6 blocks per metre (chasing ore sideways), steers toward visible ore (×1.25 effective ore rate), collects 80% of gems without the magnet, gets about 1.25× average speed from Overdrive (~35% uptime at 1.75×), spends about 9 s in the shop, and buys the cheapest upgrade first. Skilled players will be faster, which is fine, because the targets are set for the casual player.
 
 **Pacing targets vs the sim:**
 
 | Target | Sim result | Status |
 |---|---|---|
-| First upgrade within about 1 min | 0:32 | ✅ |
-| New zone every 5–10 min | +5.3, +8.5, +8.8, +12.1 min | ✅ (the last gap is longer on purpose: it is the "final" zone) |
-| 10+ minute first session | Zone 3 lands at about 14 min, with 30–50 purchases per 5 min before that | ✅ |
+| First upgrade within about 1 min | 0:33 | ✅ |
+| New zone every 5–10 min | +5.4, +7.7, +8.7, +15.0 min | ✅ (the last gap is longer on purpose: it is the "final" zone) |
+| 10+ minute first session | Zone 3 lands at about 13 min, with 30–60 purchases per 5 min before that | ✅ |
 | No dead stretches | Longest gap between purchases is 3:02 over 75 min | ✅ |
 | Runs short early, longer later | 21 s → 45 s (10 min) → 160 s (25 min+) | ✅ |
 
@@ -284,7 +284,7 @@ The goal is **one click to gameplay**: the first input starts digging, with no m
 | 1–4 s | A hint bubble over the pod: "**Hold** ↓ / hold below to drill" with an animated hand or key glyph that matches the last input type used. It hides after 3 blocks are broken. |
 | 4–10 s | **Scripted first rows** (first run only): copper ore is guaranteed 1 tile to the side at rows 3 and 6. A second hint, "Steer ← → to grab ore", shows once, when the first ore is visible beside the pod. |
 | 10–18 s | A fuel cell sits at row 9, so the first pickup feels great. The rows are soft enough that Momentum fills by about 15 s. The hint "OVERDRIVE!" explains itself through the effect. |
-| ~20 s | Fuel runs out at about 30 m, followed by the winch ride and the results card: "+47 gems". |
+| ~20 s | Fuel runs out at about 30–40 m, followed by the winch ride and the results card: "+50 gems". |
 | ~25 s | Shop: the Drill Bit card (12 gems) pulses with an arrow and "Buy". The player buys it. The card squashes, sparkles and the level flips to 1. |
 | ~30 s | DIG pulses. Run 2 starts (no midgame ad until run 3 and 3 minutes). |
 

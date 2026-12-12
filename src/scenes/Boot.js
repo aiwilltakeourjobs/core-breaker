@@ -1,7 +1,6 @@
 import Phaser from 'phaser';
 
-// Boot: the place for anything the Preload screen itself needs (a logo, a
-// font). The demo has none, so it goes straight on.
+// Boot: straight on to Preload (no logo to load first).
 export class BootScene extends Phaser.Scene {
   constructor() {
     super('Boot');
