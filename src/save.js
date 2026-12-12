@@ -138,17 +138,18 @@ export function computeOffline(now = Date.now()) {
 }
 
 // ---------------------------------------------------------------- daily crate
+export const DAILY_RUNS = 2; // runs before the daily crate unlocks (Round 2: was 3, testers never saw it)
 export const dayKey = (t = Date.now()) => {
   const d = new Date(t);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };
 const dayDiff = (a, b) => Math.round((new Date(b + 'T00:00:00') - new Date(a + 'T00:00:00')) / 86400000);
 
-/** Daily crate state: available after the 3rd run, once per local calendar day. */
+/** Daily crate state: available after the 2nd run, once per local calendar day. */
 export function dailyState(now = Date.now()) {
   const s = getSave();
   const today = dayKey(now);
-  const unlocked = s.stats.runs >= 3;
+  const unlocked = s.stats.runs >= DAILY_RUNS;
   const claimedToday = s.daily.lastClaimDay === today;
   let streak = s.daily.streak; // streak after claiming today
   if (!s.daily.lastClaimDay) streak = 1;

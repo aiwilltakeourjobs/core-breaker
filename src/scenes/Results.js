@@ -50,7 +50,7 @@ export class ResultsScene extends Phaser.Scene {
     const yDepth = at(72);
     const yRank = at(30);
     const yRows = y + 8;
-    y += 8 + rows.length * rowH + 10;
+    y += 8 + Math.max(1, rows.length) * rowH + 10; // "No gems this time" takes a row too
     const yLine = at(8);
     const yTotal = at(76);
     const yStats = at(30);
@@ -64,7 +64,7 @@ export class ResultsScene extends Phaser.Scene {
     const yBtn = at(bh);
     let yDouble = yBtn;
     if (offer && !side) yDouble = at(bh + 10) + 5;
-    const yMsg = at(40);
+    const yMsg = at(offer ? 52 : 40); // the 2x note can take two lines
     const boxH = y + 10;
     const k = Math.min(1, (HEIGHT - 16) / boxH);
     const top = -boxH / 2;
@@ -115,7 +115,9 @@ export class ResultsScene extends Phaser.Scene {
       onComplete: () => (this.totalText.setText(fmt(r.total)), play('buy')),
     });
 
-    this.msg = text(this, 0, top + yMsg, '', 18, C.dim, { wordWrap: { width: bw - 40 } });
+    // when 2x shows up, say why it's there (it never does on run 1, and only every few runs)
+    const why = offer ? 'A short ad doubles this run. Offered after a new best or a big haul.' : '';
+    this.msg = text(this, 0, top + yMsg, why, 18, C.dim, { wordWrap: { width: bw - 40 } });
     box.add(this.msg);
     this.collectBtn = button(this, side ? -half / 2 - 5 : 0, top + yBtn, 'Collect', () => this.close(), { width: side ? half : Math.min(300, bw - 60), height: bh });
     box.add(this.collectBtn);

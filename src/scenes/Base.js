@@ -1,12 +1,12 @@
 import Phaser from 'phaser';
 import cg from '@cg';
-import { C, tapSize, view } from '../config.js';
+import { C, tapSize, view, isTouch } from '../config.js';
 import { UPGRADES, cost, fx, droneShare } from '../data/balance.js';
-import { getSave, writeSave, takeOffline, dailyState, claimDaily, addGems } from '../save.js';
+import { getSave, writeSave, takeOffline, dailyState, claimDaily, addGems, DAILY_RUNS } from '../save.js';
 import { fmt, fmtTime } from '../format.js';
 import { play } from '../sfx.js';
 import { text, panel, plate, button, iconButton, soundToggle, toast, fit, switchRow, segmentRow } from '../ui.js';
-import { isMuted } from '../sound.js';
+import { muteNote } from '../sound.js';
 import { playMusic, setMusicEnabled } from '../music.js';
 import { iconKey, ICON_BADGE } from '../textures.js';
 import { depthGauge } from '../gauge.js';
@@ -25,7 +25,7 @@ const clamp = Phaser.Math.Clamp;
 function layoutFor(W, H, S) {
   const tap = tapSize();
   const icon = Math.max(64, tap);
-  const daily = S.stats.runs >= 3;
+  const daily = S.stats.runs >= DAILY_RUNS;
   const drones = S.upgrades.drones > 0;
   const title = true; // the logo stays on the base screen (Round-1 fix 6)
   const L = { W, H, tap, icon, portrait: H > W, daily, drones, title };
@@ -42,16 +42,26 @@ function layoutFor(W, H, S) {
   L.bestY = 92 + L.bestH / 2;
   const hudLow = 92 + L.bestH;
   if (L.portrait) {
-    const top = clamp(Math.min(H - 380, H * 0.5), 545, 680); // the shop panel starts here (tall screens: more shop, less sky)
-    L.digY = top - 78;
-    L.hintY = top - 14;
-    L.groundY = top - 156;
     L.icons = [
       { x: W - PAD - icon / 2, y: PAD + icon / 2 },
       { x: W - PAD - icon * 1.5 - 10, y: PAD + icon / 2 },
     ];
     L.gw = Math.min(300, W - 2 * PAD - 2 * icon - 22);
-    L.dailyBtn = { x: W - PAD - 85, y: PAD + icon + 8 + Math.max(58, tap) / 2, w: 170 };
+    let top = clamp(Math.min(H - 380, H * 0.5), 545, 680); // the shop panel starts here (tall screens: more shop, less sky)
+    // Tablets (Round-2 fix 8): the Daily button joins the left HUD stack, which frees a column
+    // between the HUD plates and the icons. The rig stands in that column with the logo
+    // centred above it, and the shop gets everything below (all of it, if the cards fit).
+    L.tablet = W >= 640;
+    if (L.tablet) {
+      L.col = { l: PAD + L.gw + 12, r: W - PAD - icon * 2 - 10 - 12 };
+      L.titleScaleT = Math.min(1, (L.col.r - L.col.l) / 320);
+      const ground = PAD + 116 * L.titleScaleT + 12 + RIG_H;
+      top = clamp(H - 8 - (104 + L.listH + 12), ground + 156, 680);
+    }
+    L.digY = top - 78;
+    L.hintY = top - 14;
+    L.groundY = top - 156;
+    L.dailyBtn = L.tablet ? { x: PAD + 85, y: hudLow + 8 + Math.max(58, tap) / 2, w: 170 } : { x: W - PAD - 85, y: PAD + icon + 8 + Math.max(58, tap) / 2, w: 170 };
     L.shopPanel = { cx: W / 2, cy: (top + H - 8) / 2, w: W - 16, h: H - 8 - top };
     L.shopTitleY = top + 34;
     L.shopSubY = top + 64;
@@ -80,7 +90,7 @@ function layoutFor(W, H, S) {
   // HUD rows (gems, best depth, daily, drone income), then what is left for the rig
   L.gemsY = 51;
   // portrait: the Daily button sits on the best-depth row, so that plate gives way
-  L.bestW = L.portrait && daily ? Math.min(L.gw, L.dailyBtn.x - L.dailyBtn.w / 2 - 10 - PAD) : L.gw;
+  L.bestW = L.portrait && daily && !L.tablet ? Math.min(L.gw, L.dailyBtn.x - L.dailyBtn.w / 2 - 10 - PAD) : L.gw;
   const dailyBottom = daily ? L.dailyBtn.y + Math.max(58, tap) / 2 : 0;
   L.dronesY = Math.max(hudLow, dailyBottom) + 22;
   L.hudBottom = drones ? L.dronesY + 14 : Math.max(hudLow, dailyBottom);
@@ -98,6 +108,7 @@ function layoutFor(W, H, S) {
     L.beamTop = beamTop;
     if (lo <= hi) break;
   }
+  if (L.tablet && L.rigScale * 200 <= L.col.r - L.col.l) L.rigX = (L.col.l + L.col.r) / 2;
   L.digX = clamp(L.rigX, 168, L.areaW - 168);
   // title: the biggest of: above the rig, under the HUD on the left (landscape), or in the
   // gap between the HUD plates and the icons
@@ -117,6 +128,11 @@ function layoutFor(W, H, S) {
     spots.push(fitIn((PAD + legL) / 2, L.hudBottom + 8, L.groundY - 8, legL - PAD));
     if (!drones) spots.push(fitIn((legR + L.areaW - PAD) / 2, L.hudBottom + 8, L.groundY - 8, L.areaW - PAD - legR)); // drones hover there
     let best = spots.reduce((a, b) => (b.scale > a.scale ? b : a));
+    // tablets: centred over the rig, in the column above it
+    if (L.tablet) {
+      const over = fitIn(L.rigX, PAD, L.beamTop - 8, L.col.r - L.col.l);
+      if (over.scale >= 0.5) best = over;
+    }
     // last resort (small landscape screens): on the dirt band between the ground and DIG
     if (best.scale < 0.5 && !L.portrait) {
       const dirt = fitIn(L.areaW / 2, Math.max(L.groundY, L.hudBottom) + 8, L.digY - 52, L.areaW - 2 * PAD);
@@ -172,6 +188,12 @@ export class BaseScene extends Phaser.Scene {
     // offline earnings popup on the first visit of a session
     if (this.reopenOffline) this.time.delayedCall(100, () => this.showOffline(this.reopenOffline));
     else if (off) this.time.delayedCall(300, () => this.showOffline(off));
+    else if (!this.S.tips.daily && dailyState().available) {
+      // the first crate opens by itself, so nobody misses the reason to come back (Round-2 fix 18)
+      this.S.tips.daily = true;
+      this.firstDaily = true;
+      this.time.delayedCall(500, () => this.openDaily());
+    }
     writeSave();
     this.time.addEvent({ delay: 1000, loop: true, callback: () => this.refreshDaily() });
     if (cg.env !== 'crazygames') window.cgDebug = { ...window.cgDebug, base: this, ageSession: (ms) => (sessionStart -= ms) };
@@ -301,6 +323,7 @@ export class BaseScene extends Phaser.Scene {
     this.shopCam.ignore([this.scrollTrack, this.scrollThumb]);
     this.shopCam.transparent = true;
     this.cards = [];
+    this.listTop = null; // set once per visit, so cards never jump while you shop
     this.renderCards();
     // scrolling: wheel and drag inside the list
     this.scrollY = 0;
@@ -354,9 +377,10 @@ export class BaseScene extends Phaser.Scene {
     const S = this.S;
     const { shown, nextLocked } = this.visibleUpgrades();
     const seen = new Set(S.seenUpgrades || []);
-    // leave room above the first card for the first-purchase hint
-    const tutorial = S.upgrades.drill === 0 && S.stats.runs >= 1;
-    let y = tutorial ? 40 : 8;
+    // leave room above the first card for the first-purchase hint; the room stays after the
+    // first buy (until the next visit), so the cards don't jump under the finger (Round-2 fix 9)
+    this.listTop ??= S.upgrades.drill === 0 && S.stats.runs >= 1 ? 40 : 8;
+    let y = this.listTop;
     for (const u of shown) {
       const card = this.makeCard(u, y, !seen.has(u.id) && S.stats.runs > 0 && u.unlock > 0);
       this.cards.push(card);
@@ -435,7 +459,8 @@ export class BaseScene extends Phaser.Scene {
     lvT.x = tx + nameT.displayWidth + 8;
     c.add([nameT, lvT]);
     c.add(fit(text(this, tx, row[1], `+ ${u.summary}`, big ? 24 : 20, '#7cf0a8', { strokeThickness: 0 }).setOrigin(0, 0.5), textW));
-    c.add(fit(text(this, tx, row[2], this.effectText(u), big ? 20 : 17, '#b9c8e8', { strokeThickness: 0 }).setOrigin(0, 0.5), textW));
+    // the numbers: bigger and lighter on phones (Round-2 fix 20)
+    c.add(fit(text(this, tx, row[2], this.effectText(u), big ? 23 : 18, '#d2def5', { strokeThickness: 0 }).setOrigin(0, 0.5), textW));
     c.buyX = buyX;
     if (isNew) {
       const tag = text(this, ix + 24, -34, 'NEW', 15, '#ffffff', { backgroundColor: '#e8453c', padding: { x: 5, y: 1 }, strokeThickness: 0 });
@@ -443,8 +468,16 @@ export class BaseScene extends Phaser.Scene {
       this.tweens.add({ targets: tag, scale: 1.15, duration: 400, yoyo: true, repeat: 5 });
     }
     if (!maxed) {
-      const b = button(this, buyX, 0, fmt(price), () => this.buy(u, c), { width: buyW, height: 58, size: 26, icon: 'gem-ui', color: can ? C.accent : 0x3a4a66, textColor: can ? '#1a1206' : '#93a4c3' });
+      // can't afford it yet: the price stays readable (gem in colour, no fade) with
+      // "need N" under it, instead of a greyed-out button that looks broken (Round-2 fix 16)
+      const bh = Math.max(58, tapSize());
+      const by = can ? 0 : -8;
+      const b = button(this, buyX, by, fmt(price), () => this.buy(u, c), { width: buyW, height: 58, size: 26, icon: 'gem-ui', color: can ? C.accent : 0x41557a, textColor: can ? '#1a1206' : '#e8f0ff' });
       b.setEnabled(can);
+      if (!can) {
+        b.setAlpha(1);
+        c.add(text(this, buyX, by + bh / 2 + 12, `need ${fmt(price - S.gems)}`, 17, C.gold));
+      }
       c.add(b);
       c.buyBtn = b;
       // first purchase tutorial
@@ -498,7 +531,9 @@ export class BaseScene extends Phaser.Scene {
     if (this.S.stats.runs === 0 || this.S.tutorial.step >= 20) this.digBtn.pulse(true);
     // `on`, not `once`: a key pressed while a popup is open must not use the shortcut up
     if (this.S.stats.runs === 0) {
-      text(this, this.lay.digX, this.lay.hintY, cg.isMobile ? 'Tap DIG to start' : 'Click DIG or press any key', 18, C.text);
+      // bigger and brighter (Round-2 fix 17), and "Tap" on touch screens
+      const hint = text(this, this.lay.digX, this.lay.hintY, cg.isMobile || isTouch() ? 'Tap DIG to start' : 'Click DIG or press any key', 22, C.gold);
+      this.tweens.add({ targets: hint, alpha: 0.6, duration: 700, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
       this.input.keyboard.on('keydown', (e) => !e.repeat && this.dig());
     } else {
       this.input.keyboard.on('keydown-ENTER', (e) => !e.repeat && this.dig());
@@ -551,12 +586,21 @@ export class BaseScene extends Phaser.Scene {
     this.shopCam.ignore(layer);
     this.shopCam.inputEnabled = false;
     this.popup = layer;
+    let closed = false;
     const close = () => {
-      this.tweens.add({ targets: box, scale: 0.85, alpha: 0, duration: 140, onComplete: () => layer.destroy() });
+      if (closed) return;
+      closed = true;
+      // input is free at once (Round-2 fix 9: the first DIG click after a popup was eaten by
+      // the fading shade); only the fade-out and the camera wait
+      const off = (o) => (o.input && o.disableInteractive(), o.list?.forEach(off));
+      off(layer);
+      this.popup = null;
+      this.shopCam.inputEnabled = true;
+      this.tweens.add({ targets: box, scale: 0.85, alpha: 0, duration: 140 });
+      this.tweens.add({ targets: shade, alpha: 0, duration: 140 });
       this.time.delayedCall(150, () => {
-        this.popup = null;
+        layer.destroy();
         this.cameras.remove(popCam);
-        this.shopCam.inputEnabled = true;
       });
     };
     build(box, close, w, h);
@@ -600,7 +644,9 @@ export class BaseScene extends Phaser.Scene {
         const on = i < d.streak;
         box.add(this.add.rectangle(-150 + i * 50, top + 88, 40, 12, on ? 0x2fd07a : 0x2a3b5c));
       }
-      box.add(text(this, 0, top + 112, `Streak day ${d.streak}  ·  ×${d.mult}`, 20, C.dim));
+      const sub = this.firstDaily ? 'New! A free crate every day: the streak grows it' : `Streak day ${d.streak}  ·  ×${d.mult}`;
+      box.add(fit(text(this, 0, top + 112, sub, 20, this.firstDaily ? C.gold : C.dim), w - 40));
+      this.firstDaily = false;
       const crate = this.add.image(-110, top + 196, 'crate').setScale(0.9);
       box.add(crate);
       this.tweens.add({ targets: crate, angle: { from: -4, to: 4 }, duration: 260, yoyo: true, repeat: -1, repeatDelay: 900, ease: 'Sine.inOut' });
@@ -639,7 +685,7 @@ export class BaseScene extends Phaser.Scene {
         S.settings.music = v;
         setMusicEnabled(v);
         writeSave();
-      }, () => (isMuted() ? 'Sound off' : '')));
+      }, muteNote));
       add(switchRow(this, 0, y, rw, bh, 'Auto-drill (tap ↓ to dig)', () => S.settings.autoDrill !== false, (v) => {
         S.settings.autoDrill = v;
         writeSave();

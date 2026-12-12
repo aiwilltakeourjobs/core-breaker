@@ -144,17 +144,52 @@ export function soundToggle(scene, x, y, size) {
 }
 
 /** A short floating message. */
-export function toast(scene, msg, { y = 120, color = C.text, size = 26, hold = 1600 } = {}) {
-  // stack toasts that are still on screen instead of drawing them on top of each other
-  scene._toasts = (scene._toasts || []).filter((o) => o.active);
-  y += scene._toasts.length * 44;
-  const t = text(scene, scene.scale.width / 2, y, msg, size, color, { wordWrap: { width: scene.scale.width - 40 } }).setDepth(1000).setScrollFactor(0).setAlpha(0);
+/**
+ * A short message in the middle of the screen. Two lanes, so nothing prints over anything:
+ * - 'flash' (short shouts like OVERDRIVE!, the default when hold < 1000): centred on y; a new
+ *   flash replaces the one on screen
+ * - 'msg' (tips, milestones, warnings): its top edge at y + `gap`, one at a time; later ones
+ *   wait their turn (at most 3 waiting, no repeats)
+ */
+export function toast(scene, msg, opts = {}) {
+  const { y = 120, color = C.text, size = 26, hold = 1600, gap = 0 } = opts;
+  const lane = opts.lane || (hold < 1000 ? 'flash' : 'msg');
+  const q = (scene._toastQ ||= { flash: null, showing: null, wait: [] });
+  if (lane === 'msg' && q.showing?.active) {
+    if (q.showing.text !== msg && q.wait.length < 3 && !q.wait.some((w) => w.msg === msg)) q.wait.push({ msg, opts });
+    return null;
+  }
+  const flash = lane === 'flash';
+  if (flash && q.flash?.active) q.flash.destroy();
+  const ty = flash ? y : y + gap;
+  const t = text(scene, scene.scale.width / 2, ty, msg, size, color, { wordWrap: { width: scene.scale.width - 40 } })
+    .setOrigin(0.5, flash ? 0.5 : 0)
+    .setDepth(1000)
+    .setScrollFactor(0)
+    .setAlpha(0);
   scene.hudify?.(t); // the run screen draws screen-fixed things with its HUD camera
-  scene._toasts.push(t);
-  scene.tweens.add({ targets: t, alpha: 1, y: y - 10, duration: 180 });
-  scene.tweens.add({ targets: t, alpha: 0, y: y - 30, delay: hold, duration: 400, onComplete: () => t.destroy() });
+  if (flash) q.flash = t;
+  else q.showing = t;
+  scene.tweens.add({ targets: t, alpha: 1, y: ty - 6, duration: 160 });
+  scene.tweens.add({
+    targets: t,
+    alpha: 0,
+    y: ty - 20,
+    delay: hold,
+    duration: flash ? 300 : 260,
+    onComplete: () => {
+      t.destroy();
+      if (flash) return;
+      q.showing = null;
+      const next = q.wait.shift();
+      if (next && scene.sys.isActive()) toast(scene, next.msg, next.opts);
+    },
+  });
   return t;
 }
+
+/** True while a 'msg' toast is on screen (the run hides its pod hint meanwhile). */
+export const toastBusy = (scene) => !!scene._toastQ?.showing?.active;
 
 /**
  * A settings row: label on the left, a real on/off switch on the right. The whole row
