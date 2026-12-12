@@ -84,7 +84,9 @@ export class MineScene extends Phaser.Scene {
     this.shake = this.S.settings.shake ?? 1;
     this.flashes = this.S.settings.flashes !== false;
     this.lowFuelWarned = 0;
-    this.startRow = Math.floor(this.S.bestDepth * fx.liftPct(this.L));
+    // dev-only preview video (src/video.js) starts each shot at a set depth
+    const video = import.meta.env.DEV ? this.registry.get('video') : null;
+    this.startRow = video?.startRow ?? Math.floor(this.S.bestDepth * fx.liftPct(this.L));
     this.maxDepth = this.startRow;
     this.zoneShown = -1;
     this.tutStep = this.S.tutorial.step;
@@ -116,7 +118,7 @@ export class MineScene extends Phaser.Scene {
     if (this.startRow > 0) {
       this.pod.y -= 200;
       this.tweens.add({ targets: this.pod, y: this.podY(), duration: 450, ease: 'Bounce.out' });
-      toast(this, `Express Lift: ${this.startRow} m`, { y: this.toastY(), gap: 36, color: C.cyan });
+      if (!video) toast(this, `Express Lift: ${this.startRow} m`, { y: this.toastY(), gap: 36, color: C.cyan });
     } else {
       this.pod.y -= 120;
       this.tweens.add({ targets: this.pod, y: this.podY(), duration: 380, ease: 'Bounce.out', onComplete: () => this.kick(3, 120) });
@@ -1438,12 +1440,14 @@ export class MineScene extends Phaser.Scene {
       play('fanfare');
       cg.happytime();
       const cw = Math.min(600, this.W - 24);
-      const card = this.add.container(this.W / 2, -80).setDepth(150);
+      // below the pod, so it never covers the milestone toast or the HUD at the top
+      const cardY = this.H * (this.portrait ? 0.6 : 0.68);
+      const card = this.add.container(this.W / 2, this.H + 80).setDepth(150);
       const bg = plate(this, 0, 0, cw, 120, { tint: z.glow, alpha: 1, key: 'ui-panel-notch' });
       card.add([bg, plate(this, 0, 0, cw - 16, 104, { tint: 0x0d1424, alpha: 0.95 }), text(this, 0, -22, 'NEW ZONE', 22, C.dim), fit(text(this, 0, 18, z.name, 46, Phaser.Display.Color.IntegerToColor(z.glow).rgba), cw - 40)]);
       this.hudify(card);
-      this.tweens.add({ targets: card, y: this.portrait ? 210 : 150, duration: 450, ease: 'Back.out' });
-      this.tweens.add({ targets: card, y: -100, delay: 2200, duration: 400, ease: 'Back.in', onComplete: () => card.destroy() });
+      this.tweens.add({ targets: card, y: cardY, duration: 450, ease: 'Back.out' });
+      this.tweens.add({ targets: card, y: this.H + 100, delay: 2200, duration: 400, ease: 'Back.in', onComplete: () => card.destroy() });
       if (zi === 1) toast(this, 'Crystals of one colour shatter together!', { y: this.toastY(), gap: 36, color: C.cyan, hold: 2600 });
       if (zi === 2) toast(this, 'Careful: lava pockets burn fuel!', { y: this.toastY(), gap: 36, color: '#ff9f6a', hold: 2600 });
       if (zi === 3) toast(this, 'Ice is slippery. Frost vents freeze you.', { y: this.toastY(), gap: 36, color: C.cyan, hold: 2600 });

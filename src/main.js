@@ -34,7 +34,14 @@ async function boot() {
   // import.meta.env.DEV is false in `npm run build`, so the cover scene is not in the upload.
   const capture = import.meta.env.DEV && cg.env !== 'crazygames' && q.get('capture') === 'cover';
   const CoverScene = capture ? (await import('./scenes/Cover.js')).CoverScene : null;
-  const size = capture ? { width: Number(q.get('w')) || 1920, height: Number(q.get('h')) || 1080, css: 1 } : viewSize();
+  // Dev-only preview video: /?capture=video&w=1280&h=720&dir=landscape (see src/video.js).
+  // Rendered at the game's own layout size; css 1.5 = how a 1080p screen shows it.
+  const video = import.meta.env.DEV && cg.env !== 'crazygames' && q.get('capture') === 'video';
+  const size = capture
+    ? { width: Number(q.get('w')) || 1920, height: Number(q.get('h')) || 1080, css: 1 }
+    : video
+      ? { width: Number(q.get('w')) || 1280, height: Number(q.get('h')) || 720, css: Number(q.get('css')) || 1.5 }
+      : viewSize();
   view.css = size.css;
 
   const game = new Phaser.Game({
@@ -49,10 +56,12 @@ async function boot() {
       ...size,
     },
     input: { activePointers: 2 },
+    render: video ? { preserveDrawingBuffer: true } : undefined, // frames are read back
     scene: capture ? [BootScene, PreloadScene, CoverScene] : [BootScene, PreloadScene, BaseScene, MineScene, PauseScene, ResultsScene, CoreScene],
     callbacks: { preBoot: (g) => capture && g.registry.set('firstScene', 'Cover') },
   });
   initSound(game);
+  if (video) (await import('./video.js')).runVideo(game, { dir: q.get('dir') || 'landscape' });
 
   // Rotate / resize: pick the game size for the new screen. Scenes listen for 'relayout'
   // and rebuild their layout in place (a run keeps all its state).
@@ -61,7 +70,7 @@ async function boot() {
   const onResize = () => {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      if (capture) return;
+      if (capture || video) return;
       const s = viewSize();
       view.css = s.css;
       if (s.width === cur.width && Math.abs(s.height - cur.height) < 8) return;
