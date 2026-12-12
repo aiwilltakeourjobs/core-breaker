@@ -151,3 +151,72 @@ export function toast(scene, msg, { y = 120, color = C.text, size = 26, hold = 1
   scene.tweens.add({ targets: t, alpha: 0, y: y - 30, delay: hold, duration: 400, onComplete: () => t.destroy() });
   return t;
 }
+
+/**
+ * A settings row: label on the left, a real on/off switch on the right. The whole row
+ * is the tap target. `get()` reads the value; `onChange(v)` stores it. `note()` may
+ * return a short reason the switch is forced off (e.g. "muted").
+ */
+export function switchRow(scene, x, y, width, height, label, get, onChange, note) {
+  height = Math.max(height, tapSize());
+  const c = scene.add.container(x, y);
+  const bg = scene.add.rectangle(0, 0, width, height, 0x1b2a46, 0.9).setStrokeStyle(2, 0x3b5b8a);
+  const t = text(scene, -width / 2 + 20, 0, label, 24, C.text).setOrigin(0, 0.5);
+  const tw = 76;
+  const th = 40;
+  const tx = width / 2 - 20 - tw / 2;
+  const track = scene.add.graphics();
+  const knob = scene.add.circle(0, 0, th / 2 - 5, 0xffffff);
+  const sub = text(scene, tx - tw / 2 - 12, 0, '', 17, C.dim).setOrigin(1, 0.5);
+  c.add([bg, t, sub, track, knob]);
+  const draw = () => {
+    const forced = note?.();
+    const on = !forced && get();
+    track.clear().fillStyle(on ? 0x38e07b : 0x4a566e).fillRoundedRect(tx - tw / 2, -th / 2, tw, th, th / 2);
+    track.lineStyle(2, 0x0a0f1c, 0.6).strokeRoundedRect(tx - tw / 2, -th / 2, tw, th, th / 2);
+    scene.tweens.add({ targets: knob, x: on ? tx + tw / 2 - th / 2 : tx - tw / 2 + th / 2, duration: 120 });
+    sub.setText(forced || (on ? 'On' : 'Off'));
+    fit(t, width - tw - 60 - sub.width);
+  };
+  knob.x = get() ? tx + tw / 2 - th / 2 : tx - tw / 2 + th / 2;
+  const hit = scene.add.zone(0, 0, width, height).setInteractive({ useHandCursor: true });
+  c.add(hit);
+  hit.on('pointerup', (p, lx, ly, ev) => {
+    ev?.stopPropagation?.();
+    if (note?.()) return play('deny');
+    play('click');
+    onChange(!get());
+    draw();
+  });
+  draw();
+  c.refresh = draw;
+  return c;
+}
+
+/** A settings row with a segmented choice (e.g. Off / 50% / 100%). */
+export function segmentRow(scene, x, y, width, height, label, options, getIndex, onChange) {
+  height = Math.max(height, tapSize());
+  const c = scene.add.container(x, y);
+  c.add(scene.add.rectangle(0, 0, width, height, 0x1b2a46, 0.9).setStrokeStyle(2, 0x3b5b8a));
+  const segW = Math.min(84, (width * 0.6) / options.length);
+  const total = segW * options.length;
+  const t = fit(text(scene, -width / 2 + 20, 0, label, 24, C.text).setOrigin(0, 0.5), width - total - 60);
+  c.add(t);
+  const segs = options.map((o, i) => {
+    const sx = width / 2 - 20 - total + segW * (i + 0.5);
+    const r = scene.add.rectangle(sx, 0, segW - 4, Math.min(44, height - 12), 0x4a566e).setStrokeStyle(2, 0x0a0f1c, 0.6);
+    const l = fit(text(scene, sx, 0, o, 18, C.text), segW - 10);
+    const hit = scene.add.zone(sx, 0, segW, height).setInteractive({ useHandCursor: true });
+    hit.on('pointerup', (p, lx, ly, ev) => {
+      ev?.stopPropagation?.();
+      play('click');
+      onChange(i);
+      draw();
+    });
+    c.add([r, l, hit]);
+    return r;
+  });
+  const draw = () => segs.forEach((r, i) => r.setFillStyle(i === getIndex() ? 0x38e07b : 0x4a566e));
+  draw();
+  return c;
+}
