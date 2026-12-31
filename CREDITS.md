@@ -16,6 +16,7 @@ Every third-party file that ships in `public/` is listed here. We ship only the 
 | `public/assets/audio/glass_00*, tick_00*, click_002, confirmation_002, error_004.ogg` | [Interface Sounds](https://kenney.nl/assets/interface-sounds) | Kenney | CC0 1.0 |
 | `public/assets/audio/lowThreeTone, phaserUp3, powerUp7.ogg` | [Digital Audio](https://kenney.nl/assets/digital-audio) | Kenney | CC0 1.0 |
 | `public/assets/audio/explosionCrunch_00*, lowFrequency_explosion_000.ogg` | [Sci-fi Sounds](https://kenney.nl/assets/sci-fi-sounds) | Kenney | CC0 1.0 |
+| Phaser 4.3.0 (npm, bundled) | [phaser.io](https://phaser.io) | Richard Davey, Phaser Studio Inc. | MIT |
 
 Made in code (no files): the drill pod, upgrade icons, crack overlays, glows, the drill hum and the fallback synth sounds.
 
