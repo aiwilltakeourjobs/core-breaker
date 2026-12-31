@@ -1,5 +1,7 @@
 # Only 1% Reach the Core
 
+**[▶ Play it free in your browser](https://aiwilltakeourjobs.github.io/core-breaker/)**
+
 A 2D dig-down incremental game for [CrazyGames](https://www.crazygames.com), built with Phaser 4. You drill down through five zones, chain breaks into OVERDRIVE, get winched up when the fuel runs out, buy permanent upgrades, and dig deeper.
 
 The repo and the internal id keep the old working title, "Core Breaker".
@@ -33,4 +35,10 @@ node tools/balance-sim.mjs --table   # pacing and cost tables from src/data/bala
 
 Debug (off CrazyGames only): `window.cgDebug` exposes `game`, `base`, `mine`, `endRun()` and `fuel(n)`.
 
-Assets: see `CREDITS.md`. Keep this repo private.
+Assets: see `CREDITS.md`.
+
+## Web version
+
+https://aiwilltakeourjobs.github.io/core-breaker/ is this repo's `main` branch, built with `npm run build:web`: the same game without the CrazyGames SDK, ads or tracking. Progress is saved in the player's own browser.
+
+To update it, merge a pull request to `main`; `.github/workflows/pages.yml` builds and publishes it in a minute or two. To see it first on your own computer: `npm run preview -- --web`.

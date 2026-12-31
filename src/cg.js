@@ -33,6 +33,9 @@
 
 export const SDK_URL = 'https://sdk.crazygames.com/crazygames-sdk-v3.js';
 
+// True only in `npm run build:web` (GitHub Pages): the SDK code is left out of that build.
+const WEB = typeof __WEB__ !== 'undefined' && __WEB__;
+
 const ACTIVE_ENVS = new Set(['local', 'crazygames']);
 
 const s = {
@@ -131,18 +134,18 @@ export function init(o = {}) {
   if (o.midgameCooldownMs != null) s.midgameCooldownMs = o.midgameCooldownMs;
   // On CrazyGames itself a slow SDK.init must not push the save into localStorage (a
   // different store, so progress would split between sessions): wait much longer there.
-  const onCrazyGames = /(^|\.)crazygames\./.test(location.hostname) || /crazygames\./.test(document.referrer);
+  const onCrazyGames = !WEB && (/(^|\.)crazygames\./.test(location.hostname) || /crazygames\./.test(document.referrer));
   const timeoutMs = o.timeoutMs ?? (onCrazyGames ? 40000 : 10000);
   const skipHosts = o.skipHosts ?? ['github.io'];
   const params = new URLSearchParams(location.search);
-  s.debug = o.debug ?? true;
+  s.debug = o.debug ?? !WEB;
 
   s.initPromise = (async () => {
     const host = location.hostname;
     const skip =
       params.has('nosdk') || location.protocol === 'file:' || skipHosts.some((h) => host === h || host.endsWith('.' + h));
 
-    if (!skip) {
+    if (!WEB && !skip) {
       if (!window.CrazyGames?.SDK) await loadScript(SDK_URL, 5000); // not in <head>? load it now
       const sdk = window.CrazyGames?.SDK;
       if (sdk) {
@@ -161,7 +164,7 @@ export function init(o = {}) {
     } else {
       s.env = 'none';
     }
-    if (o.debug == null) s.debug = s.env !== 'crazygames';
+    if (o.debug == null) s.debug = !WEB && s.env !== 'crazygames';
 
     // Settings (mute) ------------------------------------------------------
     if (s.sdk) {
@@ -518,6 +521,10 @@ export const cg = {
   /** SDK environment: 'uninitialized' | 'local' | 'crazygames' | 'disabled' | 'none' */
   get env() {
     return s.env;
+  },
+  /** The GitHub Pages version: there are no ads, so nothing may ask for one. */
+  get web() {
+    return WEB;
   },
   /** True when SDK calls actually reach CrazyGames (local demo or live). */
   get sdkActive() {
